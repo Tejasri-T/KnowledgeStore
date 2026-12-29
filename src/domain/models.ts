@@ -1,0 +1,69 @@
+/**
+ * Fixed constant IDs for protected fallback classification records.
+ * These records cannot be deleted so deleting any other category or type
+ * always has a guaranteed reassignment target.
+ */
+export const OTHERS_CATEGORY_ID = 'cat_others' as const;
+export const OTHER_TYPE_ID = 'type_other' as const;
+
+export type Category = {
+  id: string;
+  name: string;
+  normalizedName: string;
+  description: string | null;
+  parentId: string | null;
+  isPredefined: boolean;
+  isFallback: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ItemType = {
+  id: string;
+  name: string;
+  normalizedName: string;
+  isPredefined: boolean;
+  isFallback: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type Item = {
+  id: string;
+  name: string;
+  typeId: string;
+  categoryId: string;
+  description: string | null;
+  url: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type Keyword = {
+  id: string;
+  name: string;
+  normalizedName: string;
+};
+
+export type ItemWithDetails = Item & {
+  typeName: string;
+  categoryName: string;
+  categoryParentId: string | null;
+  keywords: Keyword[];
+};
+
+export type PreferenceKey = 'theme' | 'view_mode';
+
+export type PreferenceRecord = {
+  key: PreferenceKey | (string & {});
+  value: string;
+};
+
+/**
+ * Normalizes a classification or keyword name for case-insensitive uniqueness checks.
+ */
+export function normalizeName(value: string): string {
+  return value.trim().toLowerCase();
+}

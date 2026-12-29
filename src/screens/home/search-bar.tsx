@@ -52,7 +52,7 @@ export function SearchBar({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Clear search"
-              hitSlop={10}
+              hitSlop={13}
               onPress={onClear}
               style={({ pressed }) => [
                 styles.clearButton,

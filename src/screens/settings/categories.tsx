@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   ScrollView,
@@ -172,6 +172,7 @@ export function ManageCategoriesScreen() {
     null
   );
   const [deleting, setDeleting] = useState(false);
+  const hasLoadedRef = useRef(false);
 
   const loadCategories = useCallback(async (showSpinner = false) => {
     if (showSpinner) {
@@ -179,6 +180,7 @@ export function ManageCategoriesScreen() {
     }
     try {
       const rows = await getRepositories().categories.listWithCounts();
+      hasLoadedRef.current = true;
       setCategories(rows);
       setLoadError(null);
     } catch (error: unknown) {
@@ -189,8 +191,7 @@ export function ManageCategoriesScreen() {
   }, []);
 
   useEffect(() => {
-    void loadCategories(categories.length === 0);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    void loadCategories(!hasLoadedRef.current);
   }, [loadCategories, dataVersion]);
 
   const { topLevel, othersCategory, customSubcategories } = useMemo(() => {

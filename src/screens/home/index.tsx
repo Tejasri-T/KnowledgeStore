@@ -159,6 +159,20 @@ export function HomeScreen() {
         return;
       }
 
+      if (filters.keywordIds.length > 0) {
+        const validKeywordIds = new Set(keywordRows.map((k) => k.id));
+        const staleKeywordIds = filters.keywordIds.filter(
+          (id) => !validKeywordIds.has(id)
+        );
+        if (staleKeywordIds.length > 0) {
+          const store = useLibraryStore.getState();
+          for (const staleId of staleKeywordIds) {
+            store.removeFilter('keyword', staleId);
+          }
+          return;
+        }
+      }
+
       hasLoadedOnceRef.current = true;
       setItems(itemRows);
       setActiveCategory(

@@ -76,6 +76,7 @@ function SegmentedControl<T extends string>({
 
   return (
     <View
+      accessibilityRole="radiogroup"
       style={[
         styles.segmentedContainer,
         {

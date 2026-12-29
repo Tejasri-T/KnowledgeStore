@@ -24,8 +24,4 @@ export {
   type IconButtonVariant,
   type IoniconName,
 } from './icon-button';
-export {
-  RoutePlaceholder,
-  type RoutePlaceholderProps,
-} from './route-placeholder';
 export { Toast, ToastHost, type ToastProps } from './toast';

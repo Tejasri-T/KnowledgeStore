@@ -90,7 +90,7 @@ export function Chip({
           accessibilityRole="button"
           accessibilityLabel={removeAccessibilityLabel ?? `Remove ${label}`}
           disabled={disabled}
-          hitSlop={10}
+          hitSlop={12}
           onPress={onRemove}
           style={({ pressed }) => ({
             marginLeft: 2,

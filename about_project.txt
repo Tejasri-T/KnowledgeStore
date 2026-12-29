@@ -1,0 +1,406 @@
+App Overview — Personal Information Library
+1. Introduction
+The app is a personal information management and bookmarking application designed to help users save, organize, manage, and retrieve useful information they encounter or think of in their daily lives.
+
+People frequently come across interesting or useful resources while browsing the internet or using different applications. These may include websites, articles, videos, Instagram reels, movies, games, learning resources, ideas, or personal notes. Often, they save these resources across multiple platforms or simply forget about them.
+
+This application aims to solve that problem by providing one centralized, organized, searchable library for all kinds of personal information and resources.
+
+Users can manually save an item, provide relevant details, organize it using categories and types, add keywords for easier retrieval, and access it whenever needed.
+
+The application prioritizes three things:
+1. Effortless saving: Adding an item should be quick and straightforward.
+2. Organized storage: Users should be able to structure their information in a meaningful way.
+3. Fast retrieval: Users should be able to find previously saved information without remembering exactly where or when they saved it.
+The application is designed primarily as a lightweight, offline-first mobile application. Its initial version will operate entirely on the user's device without requiring an account, backend, or internet connection.
+2. Core Concept
+The application works as a personal library in which every saved resource is represented as an individual item.
+
+An item can represent practically anything the user wants to remember or access later.
+
+For example:
+- A website containing useful programming tutorials.
+- A YouTube video explaining a particular concept.
+- An Instagram reel containing a useful tip.
+- A movie or anime recommendation.
+- A game the user wants to try.
+- An article they want to read later.
+- An idea they want to develop.
+- A personal note containing useful information.
+Each item contains a few basic attributes that help describe and organize it.
+
+
+The application does not restrict users to a particular domain or information format. It is intended to be flexible enough to accommodate different kinds of resources in the same library.
+3. Item Management
+Item management is the central functionality of the application.
+
+Users can create, view, edit, and delete saved items.
+3.1 Creating an item
+Users can add a new item through a floating action button (FAB) available on the main library screen.
+
+The item creation form contains the following fields:
+Field	Description	Required
+Name	Name or title of the saved resource	Yes
+Type	Identifies what kind of resource it is	Yes
+Category	Identifies the broader subject or domain	Yes
+Description	Additional information about the resource	No
+URL	Link to the original resource	No
+Keywords	Search terms that help retrieve the item	No
+For example, a user might save a programming tutorial with:
+- Name: Python Decorators Explained
+- Type: Website
+- Category: Technology
+- Description: A tutorial explaining Python decorators with practical examples.
+- URL: Link to the tutorial.
+- Keywords: Python, decorators, programming, functions.
+The user can save items with or without a URL. This allows the application to support personal ideas and notes alongside online resources.
+3.2 Viewing items
+Users can browse their saved items through the main library interface.
+
+The application supports two display modes:
+- Grid view: Displays items in a compact two-column card layout.
+- List view: Displays items in a single-column layout.
+Users can switch between these views, and the application remembers their last selected preference across sessions.
+
+Each compact card displays the item's name, type, and a short description. Selecting a card opens its dedicated detail page.
+3.3 Item details
+Every item has a dedicated full-screen detail page containing its complete information.
+
+The page displays:
+- Item name.
+- Type and category.
+- Full description.
+- URL, if available.
+- Keywords.
+- Date created.
+- Date last updated.
+Users can also perform the following actions:
+- Edit the item.
+- Delete the item after confirmation.
+- Open its URL in an external browser.
+- Copy its URL.
+The same form is reused for creating and editing items, with existing information prepopulated during editing.
+4. Organization and Classification
+The application uses two independent classification mechanisms: Categories and Types.
+
+These serve different purposes and are not interchangeable.
+4.1 Categories
+Categories represent the broader subject or domain to which an item belongs.
+
+The application initially provides six predefined categories:
+Technology
+Programming, software, tools and technology resources.
+
+Entertainment
+Movies, series, anime, games and videos.
+
+Education & Learning
+Courses, tutorials, educational resources and articles.
+
+Lifestyle
+Personal interests, useful tips and everyday resources.
+
+Ideas
+Personal ideas, concepts and things to explore.
+
+Miscellaneous
+Other resources that do not fit the main categories.
+
+
+Users can create their own custom categories when the predefined categories are insufficient.
+
+Custom categories must be nested under Miscellaneous. Users can create, rename, and delete custom categories, while the predefined categories cannot be deleted.
+
+For example:
+
+- Miscellaneous
+- Finance
+- Career
+- Travel
+- Recipes
+This allows users to personalize their organization without making the main category structure unnecessarily complicated.
+4.2 Types
+Types identify the format or nature of a saved item, independently of its category.
+
+The application initially provides these predefined types:
+- Website
+- Movie
+- Series
+- Anime
+- Game
+- Reel
+- Video
+- Article
+- Idea
+- Note
+- Other
+Users can also create custom types.
+
+Predefined types cannot be deleted, while custom types can be renamed or deleted.
+
+Categories and types are independent. Any valid type can be assigned to any category.
+
+For example:
+Item	Category	Type
+Python tutorial	Technology	Website
+Programming lecture	Education & Learning	Video
+Movie recommendation	Entertainment	Movie
+Startup concept	Ideas	Idea
+Personal finance tip	Lifestyle	Reel
+This separation provides flexibility without forcing users into rigid classification rules.
+4.3 Keywords
+Keywords provide another way to describe and retrieve saved items.
+
+Unlike descriptions, which explain what a resource contains, keywords are deliberately selected search terms associated with an item.
+
+For example, an item about Python decorators might have:
+- Description: Explains how decorators work in Python, with practical examples.
+- Keywords: Python, decorators, functions, advanced programming.
+An item can have multiple keywords.
+
+Keywords help users locate resources even when they do not remember the exact item name.
+5. Search and Retrieval
+Search is one of the most important features because the application is intended to become a growing personal library.
+
+Users should be able to retrieve information without manually browsing through every category or saved item.
+5.1 Universal search
+The home screen includes a universal search bar that searches across:
+- Item names.
+- Descriptions.
+- Keywords.
+Search operates locally using SQLite Full-Text Search (FTS5), allowing fast retrieval without requiring internet connectivity.
+
+Search results update as the user types, with a short debounce interval to avoid unnecessary database queries.
+
+For example, searching for Python could return:
+- Python programming tutorials.
+- Python-related videos.
+- Articles about Python libraries.
+- Personal notes containing Python-related information.
+The search should not depend on the user remembering the exact title of the resource.
+5.2 Advanced filters
+In addition to text search, users can narrow down their library using advanced filters.
+
+The available filters include:
+Filter	Function
+Category	Filter by one or multiple categories
+Type	Filter by one or multiple item types
+Keywords	Find items associated with particular keywords
+Date added	Filter items within a date range
+Sorting	Sort by newest, oldest or alphabetical order
+Users configure filters on a dedicated screen and press Apply to update the results.
+
+Changing filter selections alone does not immediately modify the displayed results.
+
+Multiple values within the same filter group use OR logic, while different filter groups use AND logic.
+
+For example:
+- Category: Technology OR Education & Learning.
+- Type: Website OR Video.
+- Keyword: Python.
+The final results must satisfy the selected category, type, and keyword conditions.
+
+Search queries and active filters work together.
+
+Active filters are displayed as compact indicators on the home screen and can be individually removed.
+6. User Interface and Navigation
+The application follows a minimal, compact, and functional interface design.
+
+The primary objective is to make saving and retrieving information easy without overwhelming users with unnecessary interface elements.
+6.1 Home screen
+The home screen is the main library interface.
+
+It contains:
+- Navigation button to open the sidebar.
+- Application title or current section.
+- Universal search bar.
+- Advanced filter button.
+- Grid/list view toggle.
+- Saved item cards.
+- Floating action button for adding new items.
+The home screen should remain focused on the user's saved content rather than displaying unnecessary statistics or decorative elements.
+
+
+
+6.2 Sidebar navigation
+The application uses a slide-in drawer that overlays the current screen.
+
+The drawer contains:
+- All Items
+- Categories
+  - Technology
+  - Entertainment
+  - Education & Learning
+  - Lifestyle
+  - Ideas
+  - Miscellaneous
+    - Custom categories
+- Settings
+Selecting a category displays the items belonging to it.
+
+The Miscellaneous category can be expanded or collapsed to display its custom subcategories.
+
+The drawer closes after selecting a destination.
+
+Collections are deliberately excluded from the initial version. They are planned for a future version rather than appearing as an inactive navigation option.
+6.3 Add and edit screens
+Adding and editing items use the same reusable form.
+
+The interface should provide clear input fields, easy selection of categories and types, keyword entry, and basic validation.
+
+The application should avoid making item creation unnecessarily lengthy.
+6.4 Item detail screen
+Selecting an item opens a full-screen detail page rather than a popup or modal.
+
+This provides enough space to display the complete description, URL, keywords, and item metadata.
+7. Settings and Data Management
+The Settings section allows users to configure the application and manage their stored information.
+
+It includes:
+
+Appearance and display preferences
+- Theme and appearance settings.
+- Display-related preferences.
+Manage categories
+- View existing categories.
+- Create custom categories.
+- Rename or delete custom categories.
+Manage types
+- View predefined and custom types.
+- Create custom types.
+- Rename or delete custom types.
+Data export and backup
+- Export the saved library as JSON.
+- Preserve item information, categories, types, and keywords in the exported data.
+Since the initial application stores everything locally, data export is important for allowing users to back up their information and potentially migrate it in the future.
+8. Technical Architecture
+The application is designed using a lightweight mobile technology stack.
+Mobile application
+V1
+
+React Native + Expo
+
+Application screens, components, navigation and user interactions.
+
+Business logic and repositories
+
+Item management, validation, filtering, search and database operations.
+
+SQLite database
+
+Stores items, categories, types and keywords locally.
+
+SQLite FTS5 provides full-text search.
+
+On-device storage
+
+
+Technology stack
+Component	Technology
+Mobile framework	React Native
+Development platform	Expo
+Language	TypeScript
+Database	SQLite
+Full-text search	SQLite FTS5
+Navigation	Expo Router
+State management	Lightweight state management, Zustand where needed
+The application follows a layered architecture:
+1. Presentation layer: Screens, reusable UI components and navigation.
+2. Business logic layer: Application rules, validation, filtering and operations.
+3. Data access layer: Repository interfaces and database operations.
+4. Database layer: SQLite storage and full-text search.
+UI components should not execute SQL queries directly. Database operations should be handled through repositories.
+
+This separation makes the application easier to maintain and allows the storage implementation to evolve in the future.
+9. Offline-First Functionality
+The first version is designed to function completely offline.
+
+All item information is stored in the local SQLite database on the user's device.
+
+Consequently:
+- Users can add items without internet access.
+- Users can edit and delete items offline.
+- Search and filtering work offline.
+- Categories and types can be managed offline.
+- Previously saved information remains accessible without an internet connection.
+The application does not require:
+- User registration or authentication.
+- A backend server.
+- Cloud database infrastructure.
+- Continuous internet connectivity.
+This keeps the initial application lightweight, reduces operational complexity, and avoids unnecessary infrastructure costs.
+10. Future Scope
+The initial version focuses on building a reliable personal library. However, the underlying data model and architecture should allow additional capabilities to be introduced without redesigning the entire application.
+
+These are future possibilities, not features included in the initial release.
+10.1 Collections
+Collections are planned for a future version.
+
+Unlike categories, which classify the nature of an item, collections allow users to group existing items according to their own interests or purposes.
+
+For example:
+- Weekend Watchlist
+- Games to Try
+- Career Resources
+- Web Development Learning Path
+- Useful Websites
+A collection will be an independent entity containing references to existing items.
+
+An item can belong to multiple collections or none.
+
+Deleting a collection will not delete the items associated with it.
+10.2 AI-powered personal library assistant
+A future version may introduce an AI assistant that helps users retrieve information from their personal library using natural language.
+
+Instead of requiring users to remember exact keywords or navigate through filters, they could ask questions such as:
+- "Show me games I can play in around 30 minutes."
+- "Find resources related to improving logical thinking."
+- "Which crime thriller movies have I saved?"
+- "Show me all the websites I saved for learning Python."
+- "Find the articles I wanted to read later."
+The AI assistant would retrieve relevant information from the user's own library, using structured attributes and potentially semantic retrieval.
+
+An important design principle is that the initial AI assistant should search the user's personal library rather than independently discover new resources from the internet.
+10.3 Cloud backup and synchronization
+Although V1 is local-only, a future version may introduce:
+- Cloud backup.
+- Synchronization between devices.
+- Cross-platform support.
+- Data restoration after changing devices.
+The current architecture should therefore use stable identifiers and isolate database operations behind repositories to make future migration easier.
+10.4 Semantic search
+The initial version uses SQLite FTS5 for efficient keyword-based retrieval.
+
+In the future, semantic search could help retrieve items based on their meaning rather than exact matching words.
+
+For example, a search for "resources to improve problem-solving" could identify saved items related to logical reasoning, puzzles, or analytical thinking.
+
+This would be evaluated as a later enhancement. On-device embeddings and vector search are intentionally excluded from V1 to keep the application lightweight.
+11. Scope of Version 1
+It is important to distinguish the actual first-release functionality from future possibilities.
+Feature	V1 status
+Add, view, edit and delete items	Included
+Predefined and custom categories	Included
+Predefined and custom types	Included
+Keywords	Included
+Grid and list views	Included
+Universal live search	Included
+Advanced filters	Included
+Offline local storage	Included
+JSON data export	Included
+Collections	Future
+AI personal library assistant	Future
+Semantic search	Future
+Cloud backup and synchronization	Future
+12. Overall Objective
+The application is intended to become a single, organized personal repository for everything a user finds interesting, useful, or worth remembering.
+
+Rather than distributing saved information across bookmarks, social media saves, notes, screenshots, and separate recommendation lists, users can maintain one structured library.
+
+The initial version establishes the essential foundation: reliable local storage, flexible organization, convenient item management, and fast search.
+
+Future versions can build on this foundation by introducing collections, intelligent retrieval, and cross-device synchronization.
+
+The central idea is simple:
+
+Save anything worth remembering. Organize it in your own way. Find it whenever you need it.

@@ -67,6 +67,11 @@ function DrawerNavRow({
 }: DrawerNavRowProps) {
   const { borderWidth, colors, radius, spacing, touchTarget } = useTheme();
 
+  const accessibilityLabel =
+    typeof count === 'number' && count > 0
+      ? `${label}, ${count} ${count === 1 ? 'item' : 'items'}`
+      : label;
+
   return (
     <View
       style={[
@@ -84,7 +89,7 @@ function DrawerNavRow({
     >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={label}
+        accessibilityLabel={accessibilityLabel}
         accessibilityState={{ selected }}
         onPress={onPress}
         style={({ pressed }) => [

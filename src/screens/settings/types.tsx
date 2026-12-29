@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   ScrollView,
@@ -141,6 +141,7 @@ export function ManageTypesScreen() {
 
   const [deleteTarget, setDeleteTarget] = useState<TypeWithCount | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const hasLoadedRef = useRef(false);
 
   const loadTypes = useCallback(async (showSpinner = false) => {
     if (showSpinner) {
@@ -148,6 +149,7 @@ export function ManageTypesScreen() {
     }
     try {
       const rows = await getRepositories().types.listWithCounts();
+      hasLoadedRef.current = true;
       setTypes(rows);
       setLoadError(null);
     } catch (error: unknown) {
@@ -158,8 +160,7 @@ export function ManageTypesScreen() {
   }, []);
 
   useEffect(() => {
-    void loadTypes(types.length === 0);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    void loadTypes(!hasLoadedRef.current);
   }, [loadTypes, dataVersion]);
 
   const { manageableTypes, otherType } = useMemo(() => {

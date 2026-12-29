@@ -358,6 +358,22 @@ describe('SQLite repositories integration', () => {
     assert.equal(inRange.length, 3);
   });
 
+  it('defaults omitted typeId and categoryId to Other and Others on create and update', async () => {
+    const created = await repos.items.create({
+      name: 'Quick Note',
+    });
+    assert.equal(created.typeId, OTHER_TYPE_ID);
+    assert.equal(created.categoryId, OTHERS_CATEGORY_ID);
+
+    const updated = await repos.items.update(created.id, {
+      name: 'Updated Quick Note',
+      typeId: '  ',
+      categoryId: null,
+    });
+    assert.equal(updated.typeId, OTHER_TYPE_ID);
+    assert.equal(updated.categoryId, OTHERS_CATEGORY_ID);
+  });
+
   it('supports querying Others with or without custom subcategories', async () => {
     const subCat = await repos.categories.create({
       name: 'Cooking',

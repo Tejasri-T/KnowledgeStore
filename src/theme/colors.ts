@@ -27,6 +27,8 @@ export type ColorPalette = {
   toastBackground: string;
   toastText: string;
   toastAction: string;
+  toastSuccess: string;
+  toastDanger: string;
 };
 
 /**
@@ -63,6 +65,8 @@ export const lightColors: ColorPalette = {
   toastBackground: '#241E1A',
   toastText: '#F5EFE6',
   toastAction: '#B8D5CE',
+  toastSuccess: '#8CB89A',
+  toastDanger: '#D98276',
 };
 
 export const darkColors: ColorPalette = {
@@ -94,6 +98,8 @@ export const darkColors: ColorPalette = {
   toastBackground: '#2E2823',
   toastText: '#F5EFE6',
   toastAction: '#A8C9C2',
+  toastSuccess: '#8CB89A',
+  toastDanger: '#D98276',
 };
 
 export const palettes = {

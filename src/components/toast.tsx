@@ -40,9 +40,9 @@ export function Toast({
 
   const accentColor =
     variant === 'success'
-      ? colors.success
+      ? colors.toastSuccess
       : variant === 'error'
-        ? colors.danger
+        ? colors.toastDanger
         : colors.toastAction;
 
   return (
@@ -104,7 +104,7 @@ export function Toast({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Dismiss notification"
-          hitSlop={10}
+          hitSlop={12}
           onPress={onDismiss}
           style={({ pressed }) => ({
             padding: 2,

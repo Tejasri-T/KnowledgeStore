@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { router, Stack } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -56,8 +56,12 @@ export function ItemDetailScreen({ itemId }: ItemDetailScreenProps) {
   const [deleteDialogVisible, setDeleteDialogVisible] = useState(false);
   const [infoDialogVisible, setInfoDialogVisible] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const isDeletedRef = useRef(false);
 
   const loadItem = useCallback(async () => {
+    if (isDeletedRef.current) {
+      return;
+    }
     setErrorMessage(null);
     if (!itemId) {
       setLoadState('not_found');
@@ -139,6 +143,7 @@ export function ItemDetailScreen({ itemId }: ItemDetailScreenProps) {
     setDeleting(true);
     try {
       await getRepositories().items.delete(item.id);
+      isDeletedRef.current = true;
       setDeleteDialogVisible(false);
       bumpDataVersion();
       toast.show({ message: 'Item deleted.', variant: 'success' });

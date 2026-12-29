@@ -559,7 +559,7 @@ export function FiltersScreen() {
                       ? 'Clear all custom categories under Others'
                       : 'Select all custom categories under Others'
                   }
-                  hitSlop={8}
+                  hitSlop={12}
                   onPress={handleToggleAllCustomCategories}
                   style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
                 >
@@ -608,7 +608,7 @@ export function FiltersScreen() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Clear selected keywords"
-                hitSlop={8}
+                hitSlop={12}
                 onPress={handleClearKeywords}
                 style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
               >
@@ -733,7 +733,7 @@ export function FiltersScreen() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Clear date range"
-                hitSlop={8}
+                hitSlop={12}
                 onPress={handleClearDates}
                 style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
               >

@@ -16,6 +16,7 @@ import {
   hasActiveFilters,
   resolveEffectiveCategoryIds,
 } from './filters';
+import { OTHERS_CATEGORY_ID, OTHER_TYPE_ID } from './models';
 import { normalizeKeywords, validateItemInput } from './validation';
 import { useLibraryStore } from '@/store/library-store';
 
@@ -66,7 +67,27 @@ describe('validateItemInput', () => {
     }
   });
 
-  it('rejects missing required fields', () => {
+  it('defaults omitted or blank typeId and categoryId to Other / Others', () => {
+    const omitted = validateItemInput({ name: 'Quick Note' });
+    assert.equal(omitted.valid, true);
+    if (omitted.valid) {
+      assert.equal(omitted.data.typeId, OTHER_TYPE_ID);
+      assert.equal(omitted.data.categoryId, OTHERS_CATEGORY_ID);
+    }
+
+    const blank = validateItemInput({
+      name: 'Blank Fields',
+      typeId: '  ',
+      categoryId: null,
+    });
+    assert.equal(blank.valid, true);
+    if (blank.valid) {
+      assert.equal(blank.data.typeId, OTHER_TYPE_ID);
+      assert.equal(blank.data.categoryId, OTHERS_CATEGORY_ID);
+    }
+  });
+
+  it('rejects missing required name', () => {
     const result = validateItemInput({
       name: '   ',
       typeId: '',
@@ -77,8 +98,8 @@ describe('validateItemInput', () => {
     assert.equal(result.valid, false);
     if (!result.valid) {
       assert.ok(result.errors.name);
-      assert.ok(result.errors.typeId);
-      assert.ok(result.errors.categoryId);
+      assert.equal(result.errors.typeId, undefined);
+      assert.equal(result.errors.categoryId, undefined);
     }
   });
 });

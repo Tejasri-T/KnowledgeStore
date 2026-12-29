@@ -213,7 +213,7 @@ export function KeywordPickerSheet({
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Clear keyword search"
-                    hitSlop={10}
+                    hitSlop={13}
                     onPress={() => setSearchText('')}
                     style={({ pressed }) => ({ opacity: pressed ? 0.55 : 1 })}
                   >
@@ -267,7 +267,7 @@ export function KeywordPickerSheet({
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Clear all selected keywords"
-                  hitSlop={8}
+                  hitSlop={12}
                   onPress={onClearAll}
                   style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
                 >

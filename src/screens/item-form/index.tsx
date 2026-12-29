@@ -161,8 +161,10 @@ export function ItemFormScreen({ itemId }: ItemFormScreenProps) {
   const [types, setTypes] = useState<ItemType[]>([]);
 
   const [name, setName] = useState('');
-  const [typeId, setTypeId] = useState('');
-  const [categoryId, setCategoryId] = useState('');
+  const [typeId, setTypeId] = useState<string>(OTHER_TYPE_ID);
+  const [categoryId, setCategoryId] = useState<string>(OTHERS_CATEGORY_ID);
+  const [customTypePromptOpen, setCustomTypePromptOpen] = useState(false);
+  const [customCategoryPromptOpen, setCustomCategoryPromptOpen] = useState(false);
   const [customTypeName, setCustomTypeName] = useState('');
   const [customCategoryName, setCustomCategoryName] = useState('');
   const [description, setDescription] = useState('');
@@ -204,13 +206,22 @@ export function ItemFormScreen({ itemId }: ItemFormScreenProps) {
         setUrl(existingItem.url ?? '');
         setKeywords(existingItem.keywords.map((kw) => kw.name));
         setKeywordDraft('');
+        setCustomTypePromptOpen(false);
+        setCustomCategoryPromptOpen(false);
         setCustomTypeName('');
         setCustomCategoryName('');
-      } else if (
-        selectedSidebarCategoryId &&
-        categoryRows.some((cat) => cat.id === selectedSidebarCategoryId)
-      ) {
-        setCategoryId(selectedSidebarCategoryId);
+      } else {
+        setTypeId(OTHER_TYPE_ID);
+        setCategoryId(
+          selectedSidebarCategoryId &&
+            categoryRows.some((cat) => cat.id === selectedSidebarCategoryId)
+            ? selectedSidebarCategoryId
+            : OTHERS_CATEGORY_ID
+        );
+        setCustomTypePromptOpen(false);
+        setCustomCategoryPromptOpen(false);
+        setCustomTypeName('');
+        setCustomCategoryName('');
       }
 
       setLoadState('ready');
@@ -251,7 +262,7 @@ export function ItemFormScreen({ itemId }: ItemFormScreenProps) {
       options.push({
         id: others.id,
         label: others.name,
-        subtitle: 'Or add a new custom category below',
+        subtitle: 'Tap to keep under Others or add a custom category',
       });
       for (const sub of customUnderOthers) {
         options.push({
@@ -273,19 +284,24 @@ export function ItemFormScreen({ itemId }: ItemFormScreenProps) {
         label: t.name,
         subtitle:
           t.id === OTHER_TYPE_ID
-            ? 'Or add a new custom type below'
+            ? 'Tap to keep under Other or add a custom type'
             : undefined,
       })),
     [types]
   );
 
-  const selectedCategoryLabel =
-    categories.find((cat) => cat.id === categoryId)?.name ?? null;
-  const selectedTypeLabel =
-    types.find((t) => t.id === typeId)?.name ?? null;
+  const resolvedTypeId = typeId || OTHER_TYPE_ID;
+  const resolvedCategoryId = categoryId || OTHERS_CATEGORY_ID;
 
-  const isOtherTypeSelected = typeId === OTHER_TYPE_ID;
-  const isOthersCategorySelected = categoryId === OTHERS_CATEGORY_ID;
+  const selectedCategoryLabel =
+    categories.find((cat) => cat.id === resolvedCategoryId)?.name ?? 'Others';
+  const selectedTypeLabel =
+    types.find((t) => t.id === resolvedTypeId)?.name ?? 'Other';
+
+  const isCustomTypeVisible =
+    customTypePromptOpen && resolvedTypeId === OTHER_TYPE_ID;
+  const isCustomCategoryVisible =
+    customCategoryPromptOpen && resolvedCategoryId === OTHERS_CATEGORY_ID;
 
   const clearFieldError = (field: keyof FormErrors) => {
     setFieldErrors((prev) => {
@@ -321,8 +337,8 @@ export function ItemFormScreen({ itemId }: ItemFormScreenProps) {
 
     const validation = validateItemInput({
       name,
-      typeId,
-      categoryId,
+      typeId: resolvedTypeId,
+      categoryId: resolvedCategoryId,
       description,
       url,
       keywords: mergedKeywords,
@@ -344,7 +360,11 @@ export function ItemFormScreen({ itemId }: ItemFormScreenProps) {
     try {
       const repos = getRepositories();
 
-      if (finalTypeId === OTHER_TYPE_ID && customTypeName.trim().length > 0) {
+      if (
+        customTypePromptOpen &&
+        finalTypeId === OTHER_TYPE_ID &&
+        customTypeName.trim().length > 0
+      ) {
         try {
           const createdType = await repos.types.create({
             name: customTypeName,
@@ -354,6 +374,7 @@ export function ItemFormScreen({ itemId }: ItemFormScreenProps) {
           // Persist newly created selection immediately so retries won't hit duplicates.
           setTypes((prev) => [...prev, createdType]);
           setTypeId(createdType.id);
+          setCustomTypePromptOpen(false);
           setCustomTypeName('');
         } catch (error: unknown) {
           const message = getErrorMessage(
@@ -367,6 +388,7 @@ export function ItemFormScreen({ itemId }: ItemFormScreenProps) {
       }
 
       if (
+        customCategoryPromptOpen &&
         finalCategoryId === OTHERS_CATEGORY_ID &&
         customCategoryName.trim().length > 0
       ) {
@@ -379,8 +401,12 @@ export function ItemFormScreen({ itemId }: ItemFormScreenProps) {
           createdClassification = true;
           setCategories((prev) => [...prev, createdCategory]);
           setCategoryId(createdCategory.id);
+          setCustomCategoryPromptOpen(false);
           setCustomCategoryName('');
         } catch (error: unknown) {
+          if (createdClassification) {
+            bumpDataVersion();
+          }
           const message = getErrorMessage(
             error,
             'Could not create custom category.'
@@ -533,15 +559,14 @@ export function ItemFormScreen({ itemId }: ItemFormScreenProps) {
         <View style={{ gap: spacing.sm }}>
           <SelectorField
             label="Type"
-            required
             valueLabel={selectedTypeLabel}
-            placeholder="Select a type"
+            placeholder="Other"
             error={fieldErrors.typeId}
             disabled={saving}
             onPress={() => setTypeSheetOpen(true)}
           />
 
-          {isOtherTypeSelected ? (
+          {isCustomTypeVisible ? (
             <AppInput
               label="New custom type (optional)"
               placeholder="e.g. Podcast, Book, Recipe"
@@ -560,15 +585,14 @@ export function ItemFormScreen({ itemId }: ItemFormScreenProps) {
         <View style={{ gap: spacing.sm }}>
           <SelectorField
             label="Category"
-            required
             valueLabel={selectedCategoryLabel}
-            placeholder="Select a category"
+            placeholder="Others"
             error={fieldErrors.categoryId}
             disabled={saving}
             onPress={() => setCategorySheetOpen(true)}
           />
 
-          {isOthersCategorySelected ? (
+          {isCustomCategoryVisible ? (
             <AppInput
               label="New custom category (optional)"
               placeholder="e.g. Cooking, Travel, Finance"
@@ -634,11 +658,14 @@ export function ItemFormScreen({ itemId }: ItemFormScreenProps) {
         visible={typeSheetOpen}
         title="Select Type"
         options={typeOptions}
-        selectedId={typeId || null}
+        selectedId={resolvedTypeId}
         onSelect={(id) => {
           setTypeId(id);
           clearFieldError('typeId');
-          if (id !== OTHER_TYPE_ID) {
+          if (id === OTHER_TYPE_ID) {
+            setCustomTypePromptOpen(true);
+          } else {
+            setCustomTypePromptOpen(false);
             setCustomTypeName('');
             clearFieldError('customTypeName');
           }
@@ -650,11 +677,14 @@ export function ItemFormScreen({ itemId }: ItemFormScreenProps) {
         visible={categorySheetOpen}
         title="Select Category"
         options={categoryOptions}
-        selectedId={categoryId || null}
+        selectedId={resolvedCategoryId}
         onSelect={(id) => {
           setCategoryId(id);
           clearFieldError('categoryId');
-          if (id !== OTHERS_CATEGORY_ID) {
+          if (id === OTHERS_CATEGORY_ID) {
+            setCustomCategoryPromptOpen(true);
+          } else {
+            setCustomCategoryPromptOpen(false);
             setCustomCategoryName('');
             clearFieldError('customCategoryName');
           }

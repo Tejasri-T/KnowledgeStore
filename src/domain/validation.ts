@@ -1,4 +1,8 @@
-import { normalizeName } from '@/domain/models';
+import {
+  normalizeName,
+  OTHERS_CATEGORY_ID,
+  OTHER_TYPE_ID,
+} from '@/domain/models';
 import { normalizeOptionalUrl } from '@/utils/url';
 
 export type RepositoryErrorCode =
@@ -85,8 +89,8 @@ export function normalizeKeywords(
 
 export type ItemInputDraft = {
   name: string;
-  typeId: string;
-  categoryId: string;
+  typeId?: string | null;
+  categoryId?: string | null;
   description?: string | null;
   url?: string | null;
   keywords?: readonly string[];
@@ -120,19 +124,15 @@ export function validateItemInput(input: ItemInputDraft): ItemValidationResult {
     errors.name = 'Name is required.';
   }
 
-  const typeId = input.typeId.trim();
-  if (typeId.length === 0) {
-    errors.typeId = 'Type is required.';
-  }
-
-  const categoryId = input.categoryId.trim();
-  if (categoryId.length === 0) {
-    errors.categoryId = 'Category is required.';
-  }
-
   if (Object.keys(errors).length > 0) {
     return { valid: false, errors };
   }
+
+  const rawTypeId = input.typeId?.trim() ?? '';
+  const typeId = rawTypeId.length > 0 ? rawTypeId : OTHER_TYPE_ID;
+
+  const rawCategoryId = input.categoryId?.trim() ?? '';
+  const categoryId = rawCategoryId.length > 0 ? rawCategoryId : OTHERS_CATEGORY_ID;
 
   const trimmedDescription = input.description?.trim() ?? '';
 

@@ -23,6 +23,10 @@ type LibraryState = {
   selectedCategoryId: string | null;
   /** Sub-filter when viewing `Others` (`all` includes custom subcategories; `direct` shows only items directly in `Others`). */
   othersScope: OthersScope;
+  /** Sidebar category saved when temporarily overridden by an Advanced Filter category selection. */
+  overriddenCategoryId: string | null;
+  /** `othersScope` saved alongside `overriddenCategoryId`. */
+  overriddenOthersScope: OthersScope;
   /** Applied Advanced Filter selections (drafts remain local to `/filters`). */
   filters: ItemFilters;
   /** Current Home screen layout mode (persisted via `preferencesRepository`). */
@@ -46,6 +50,8 @@ type LibraryState = {
 export const useLibraryStore = create<LibraryState>((set) => ({
   selectedCategoryId: null,
   othersScope: 'all',
+  overriddenCategoryId: null,
+  overriddenOthersScope: 'all',
   filters: createEmptyFilters(),
   viewMode: 'grid',
   dataVersion: 0,
@@ -54,17 +60,40 @@ export const useLibraryStore = create<LibraryState>((set) => ({
     set({
       selectedCategoryId: categoryId,
       othersScope: 'all',
+      overriddenCategoryId: null,
+      overriddenOthersScope: 'all',
     }),
 
   setOthersScope: (othersScope) => set({ othersScope }),
 
   applyFilters: (nextFilters) =>
-    set((state) => ({
-      filters: cloneFilters(nextFilters),
-      // Applied Advanced Filter categories override the active sidebar scope.
-      selectedCategoryId:
-        nextFilters.categoryIds.length > 0 ? null : state.selectedCategoryId,
-    })),
+    set((state) => {
+      if (nextFilters.categoryIds.length > 0) {
+        return {
+          filters: cloneFilters(nextFilters),
+          // Applied Advanced Filter categories temporarily override the active sidebar scope.
+          overriddenCategoryId:
+            state.overriddenCategoryId ?? state.selectedCategoryId,
+          overriddenOthersScope:
+            state.overriddenCategoryId !== null
+              ? state.overriddenOthersScope
+              : state.othersScope,
+          selectedCategoryId: null,
+        };
+      }
+
+      if (state.overriddenCategoryId !== null) {
+        return {
+          filters: cloneFilters(nextFilters),
+          selectedCategoryId: state.overriddenCategoryId,
+          othersScope: state.overriddenOthersScope,
+          overriddenCategoryId: null,
+          overriddenOthersScope: 'all',
+        };
+      }
+
+      return { filters: cloneFilters(nextFilters) };
+    }),
 
   removeFilter: (kind, id) =>
     set((state) => {
@@ -99,10 +128,35 @@ export const useLibraryStore = create<LibraryState>((set) => ({
           break;
       }
 
+      if (
+        kind === 'category' &&
+        next.categoryIds.length === 0 &&
+        state.overriddenCategoryId !== null
+      ) {
+        return {
+          filters: next,
+          selectedCategoryId: state.overriddenCategoryId,
+          othersScope: state.overriddenOthersScope,
+          overriddenCategoryId: null,
+          overriddenOthersScope: 'all',
+        };
+      }
+
       return { filters: next };
     }),
 
-  clearFilters: () => set({ filters: createEmptyFilters() }),
+  clearFilters: () =>
+    set((state) =>
+      state.overriddenCategoryId !== null
+        ? {
+            filters: createEmptyFilters(),
+            selectedCategoryId: state.overriddenCategoryId,
+            othersScope: state.overriddenOthersScope,
+            overriddenCategoryId: null,
+            overriddenOthersScope: 'all',
+          }
+        : { filters: createEmptyFilters() }
+    ),
 
   setViewMode: (viewMode) => set({ viewMode }),
 

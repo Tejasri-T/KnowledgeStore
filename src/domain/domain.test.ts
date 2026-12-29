@@ -121,6 +121,36 @@ describe('filter helpers & libraryStore', () => {
     store.getState().removeFilter('type', 'type_movie');
     assert.deepEqual(store.getState().filters.typeIds, []);
 
+    // Clearing filters restores the overridden sidebar category.
+    store.getState().clearFilters();
+    assert.equal(store.getState().selectedCategoryId, 'cat_technology');
+
+    // Removing the last category filter chip also restores the previous category & Others scope.
+    store.getState().setSelectedCategory('cat_others');
+    store.getState().setOthersScope('direct');
+    store.getState().applyFilters({
+      ...createEmptyFilters(),
+      categoryIds: ['cat_entertainment'],
+    });
+    assert.equal(store.getState().selectedCategoryId, null);
+
+    store.getState().applyFilters({
+      ...createEmptyFilters(),
+      categoryIds: ['cat_ideas'],
+    });
+    store.getState().removeFilter('category', 'cat_ideas');
+    assert.equal(store.getState().selectedCategoryId, 'cat_others');
+    assert.equal(store.getState().othersScope, 'direct');
+
+    // Explicitly navigating in the sidebar drops any saved override.
+    store.getState().applyFilters({
+      ...createEmptyFilters(),
+      categoryIds: ['cat_entertainment'],
+    });
+    store.getState().setSelectedCategory('cat_ideas');
+    store.getState().clearFilters();
+    assert.equal(store.getState().selectedCategoryId, 'cat_ideas');
+
     store.getState().bumpDataVersion();
     assert.equal(store.getState().dataVersion, initialVersion + 1);
   });

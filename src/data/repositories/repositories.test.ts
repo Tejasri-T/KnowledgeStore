@@ -201,6 +201,7 @@ describe('SQLite repositories integration', () => {
       1
     );
     assert.equal((await repos.items.query({ search: 'C++' })).length, 1);
+    assert.equal((await repos.items.query({ search: 'C#' })).length, 0);
     assert.equal((await repos.items.query({ search: '"test"' })).length, 0);
     assert.equal((await repos.items.query({ search: '()' })).length, 0);
 
@@ -246,6 +247,44 @@ describe('SQLite repositories integration', () => {
     assert.equal(await repos.items.delete(created.id), false);
     assert.equal((await repos.items.query({ search: 'sqlite' })).length, 0);
     assert.equal((await repos.items.listKeywords()).length, 0);
+  });
+
+  it('filters FTS5 candidates by exact case-insensitive symbol tokens (e.g. C++ vs C vs C#)', async () => {
+    await repos.items.create({
+      name: 'Learn C Programming',
+      typeId: 'type_article',
+      categoryId: 'cat_technology',
+      description: 'Pointers and memory basics in C',
+    });
+    await repos.items.create({
+      name: 'Modern Systems Guide',
+      typeId: 'type_article',
+      categoryId: 'cat_technology',
+      description: 'Templates and RAII in C++20',
+    });
+    await repos.items.create({
+      name: 'Dotnet Basics',
+      typeId: 'type_article',
+      categoryId: 'cat_technology',
+      keywords: ['C#'],
+    });
+
+    assert.deepEqual(
+      (await repos.items.query({ search: 'c++' })).map((i) => i.name),
+      ['Modern Systems Guide']
+    );
+    assert.deepEqual(
+      (await repos.items.query({ search: 'C#' })).map((i) => i.name),
+      ['Dotnet Basics']
+    );
+    assert.deepEqual(
+      (await repos.items.query({ search: 'c' })).map((i) => i.name).sort(),
+      ['Dotnet Basics', 'Learn C Programming', 'Modern Systems Guide']
+    );
+    assert.deepEqual(
+      (await repos.items.query({ search: 'c++ dotnet' })).map((i) => i.name),
+      []
+    );
   });
 
   it('supports combined filters, sidebar override, inclusive date range, and deterministic sort', async () => {

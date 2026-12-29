@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
+  formatDisplayDateKey,
   formatLocalDateKey,
+  localDateKeyToDate,
   localDayEndToUtcIso,
   localDayStartToUtcIso,
   parseLocalDateKey,
@@ -10,8 +12,10 @@ import {
 } from './date';
 import {
   buildFtsMatchQuery,
+  extractSymbolSearchTerms,
   flattenKeywordsForFts,
   hasSearchText,
+  matchesSymbolSearchTerms,
   tokenizeSearchQuery,
 } from './fts';
 import { normalizeOptionalUrl } from './url';
@@ -77,6 +81,27 @@ describe('FTS5 sanitizer', () => {
       'python sqlite offline'
     );
   });
+
+  it('extracts and matches symbol-bearing search terms case-insensitively', () => {
+    assert.deepEqual(extractSymbolSearchTerms('C++'), ['c++']);
+    assert.deepEqual(extractSymbolSearchTerms('C#'), ['c#']);
+    assert.deepEqual(extractSymbolSearchTerms('("C++"), C# basics'), ['c++', 'c#']);
+    assert.deepEqual(extractSymbolSearchTerms('"test"'), []);
+    assert.deepEqual(extractSymbolSearchTerms('foo-bar .NET'), ['foo-bar', '.net']);
+    assert.deepEqual(extractSymbolSearchTerms('a +++ b'), []);
+    assert.equal(
+      matchesSymbolSearchTerms(['c++'], ['Learn C', 'Plain guide']),
+      false
+    );
+    assert.equal(
+      matchesSymbolSearchTerms(['c++'], ['Learn C', 'C++20 templates']),
+      true
+    );
+    assert.equal(
+      matchesSymbolSearchTerms(['c++'], ['C', '++']),
+      false
+    );
+  });
 });
 
 describe('date range utilities', () => {
@@ -118,5 +143,15 @@ describe('date range utilities', () => {
     });
     assert.equal(validateDateRange('2026-01-21', '2026-01-20').valid, false);
     assert.equal(validateDateRange('2026-02-30', null).valid, false);
+  });
+
+  it('converts local date keys to noon Dates and formats them safely', () => {
+    const date = localDateKeyToDate('2026-06-15');
+    assert.ok(date !== null);
+    assert.equal(formatLocalDateKey(date), '2026-06-15');
+    assert.equal(date.getHours(), 12);
+    assert.equal(localDateKeyToDate('2026-02-30'), null);
+    assert.ok(formatDisplayDateKey('2026-06-15').length > 0);
+    assert.equal(formatDisplayDateKey('bad-date'), 'bad-date');
   });
 });

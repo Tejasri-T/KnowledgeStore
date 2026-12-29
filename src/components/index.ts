@@ -13,6 +13,7 @@ export {
   type ChipVariant,
 } from './chip';
 export { ConfirmDialog, type ConfirmDialogProps } from './confirm-dialog';
+export { DrawerContent } from './drawer-content';
 export { EmptyState, type EmptyStateProps } from './empty-state';
 export { ErrorState, type ErrorStateProps } from './error-state';
 export { Fab, type FabProps } from './fab';
@@ -23,4 +24,8 @@ export {
   type IconButtonVariant,
   type IoniconName,
 } from './icon-button';
+export {
+  RoutePlaceholder,
+  type RoutePlaceholderProps,
+} from './route-placeholder';
 export { Toast, ToastHost, type ToastProps } from './toast';

@@ -27,7 +27,7 @@ function getErrorMessage(error: unknown): string {
 }
 
 export default function RootLayout() {
-  const { colors, isDark } = useTheme();
+  const { colors, isDark, typography } = useTheme();
   const [attempt, setAttempt] = useState(0);
   const [dbState, setDbState] = useState<DbBootstrapState>({
     status: 'initializing',
@@ -82,11 +82,40 @@ export default function RootLayout() {
         <>
           <Stack
             screenOptions={{
-              headerShown: false,
+              headerStyle: { backgroundColor: colors.surface },
+              headerTintColor: colors.text,
+              headerTitleStyle: {
+                fontFamily: typography.heading.fontFamily,
+                fontSize: 18,
+                fontWeight: typography.heading.fontWeight,
+                color: colors.text,
+              },
+              headerShadowVisible: false,
+              headerBackButtonDisplayMode: 'minimal',
               contentStyle: { backgroundColor: colors.background },
             }}
           >
-            <Stack.Screen name="index" />
+            <Stack.Screen name="(drawer)" options={{ headerShown: false }} />
+            <Stack.Screen
+              name="item/[id]"
+              options={{ title: 'Item Details' }}
+            />
+            <Stack.Screen
+              name="item/form"
+              options={{ title: 'Add Item' }}
+            />
+            <Stack.Screen
+              name="filters"
+              options={{ title: 'Filters' }}
+            />
+            <Stack.Screen
+              name="settings/categories"
+              options={{ title: 'Manage Categories' }}
+            />
+            <Stack.Screen
+              name="settings/types"
+              options={{ title: 'Manage Types' }}
+            />
           </Stack>
           <ToastHost />
         </>

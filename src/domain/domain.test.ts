@@ -2,6 +2,15 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
+  buildBackupFilename,
+  buildExportFilename,
+  buildExportHtml,
+  groupExportItemsByCategory,
+  serializeBackupPayload,
+  summarizeBackupCounts,
+} from './export';
+import { buildExportDocxBytes, escapeXml } from './export-docx';
+import {
   countActiveFilters,
   createEmptyFilters,
   hasActiveFilters,
@@ -153,5 +162,178 @@ describe('filter helpers & libraryStore', () => {
 
     store.getState().bumpDataVersion();
     assert.equal(store.getState().dataVersion, initialVersion + 1);
+  });
+});
+
+describe('export helpers', () => {
+  const samplePayload = {
+    schemaVersion: 1 as const,
+    exportedAt: '2026-12-29T10:00:00.000Z',
+    categories: [
+      {
+        id: 'cat_technology',
+        name: 'Technology',
+        normalizedName: 'technology',
+        description: null,
+        parentId: null,
+        isPredefined: true,
+        isFallback: false,
+        sortOrder: 1,
+        createdAt: '2026-12-29T09:00:00.000Z',
+        updatedAt: '2026-12-29T09:00:00.000Z',
+      },
+      {
+        id: 'cat_others',
+        name: 'Others',
+        normalizedName: 'others',
+        description: null,
+        parentId: null,
+        isPredefined: true,
+        isFallback: true,
+        sortOrder: 6,
+        createdAt: '2026-12-29T09:00:00.000Z',
+        updatedAt: '2026-12-29T09:00:00.000Z',
+      },
+      {
+        id: 'cat_cooking',
+        name: 'Cooking',
+        normalizedName: 'cooking',
+        description: null,
+        parentId: 'cat_others',
+        isPredefined: false,
+        isFallback: false,
+        sortOrder: 7,
+        createdAt: '2026-12-29T09:00:00.000Z',
+        updatedAt: '2026-12-29T09:00:00.000Z',
+      },
+    ],
+    types: [
+      {
+        id: 'type_article',
+        name: 'Article',
+        normalizedName: 'article',
+        isPredefined: true,
+        isFallback: false,
+        sortOrder: 1,
+        createdAt: '2026-12-29T09:00:00.000Z',
+        updatedAt: '2026-12-29T09:00:00.000Z',
+      },
+    ],
+    items: [
+      {
+        id: 'item_1',
+        name: 'A & B <Guide>',
+        typeId: 'type_article',
+        categoryId: 'cat_technology',
+        description: 'Line 1\nLine 2 & "quotes"',
+        url: 'https://example.com/guide?a=1&b=2',
+        keywords: ['docs', 'c++'],
+        createdAt: '2026-12-29T09:00:00.000Z',
+        updatedAt: '2026-12-29T09:30:00.000Z',
+      },
+      {
+        id: 'item_2',
+        name: 'Pasta',
+        typeId: 'type_article',
+        categoryId: 'cat_cooking',
+        description: 'Notes\u0000with control char',
+        url: 'example.com/no-scheme',
+        keywords: [],
+        createdAt: '2026-12-29T09:10:00.000Z',
+        updatedAt: '2026-12-29T09:10:00.000Z',
+      },
+    ],
+    preferences: { theme: 'dark', view_mode: 'list' },
+  };
+
+  it('builds backup and document export filenames using local YYYY-MM-DD dates', () => {
+    const sampleDate = new Date(2026, 11, 29, 15, 30, 0, 0);
+    assert.equal(
+      buildBackupFilename(sampleDate),
+      'KnowledgeStore_Backup_2026-12-29.json'
+    );
+    assert.equal(
+      buildExportFilename('json', sampleDate),
+      'KnowledgeStore_Backup_2026-12-29.json'
+    );
+    assert.equal(
+      buildExportFilename('pdf', sampleDate),
+      'KnowledgeStore_Export_2026-12-29.pdf'
+    );
+    assert.equal(
+      buildExportFilename('docx', sampleDate),
+      'KnowledgeStore_Export_2026-12-29.docx'
+    );
+  });
+
+  it('serializes a versioned backup payload to valid formatted JSON', () => {
+    const json = serializeBackupPayload(samplePayload);
+    assert.equal(json.includes('\n  "schemaVersion": 1'), true);
+    assert.deepEqual(JSON.parse(json), samplePayload);
+    assert.equal(
+      summarizeBackupCounts(samplePayload),
+      '2 items · 3 categories · 1 type'
+    );
+  });
+
+  it('groups items in Main -> Others -> Custom subcategory order', () => {
+    const groups = groupExportItemsByCategory(samplePayload);
+    assert.deepEqual(
+      groups.map((g) => g.title),
+      ['Technology', 'Others › Cooking']
+    );
+    assert.equal(groups[0].isSubcategory, false);
+    assert.equal(groups[1].isSubcategory, true);
+  });
+
+  it('builds escaped HTML/PDF output with safe hyperlinks only', () => {
+    const html = buildExportHtml(samplePayload);
+    assert.ok(html.includes('A &amp; B &lt;Guide&gt;'));
+    assert.ok(html.includes('Line 1<br />Line 2 &amp; &quot;quotes&quot;'));
+    assert.ok(
+      html.includes(
+        '<a href="https://example.com/guide?a=1&amp;b=2">https://example.com/guide?a=1&amp;b=2</a>'
+      )
+    );
+    // Non-http URL renders as plain text, not an anchor tag.
+    assert.equal(html.includes('href="example.com/no-scheme"'), false);
+    assert.ok(html.includes('example.com/no-scheme'));
+
+    const emptyHtml = buildExportHtml({ ...samplePayload, items: [] });
+    assert.ok(emptyHtml.includes('No saved items yet.'));
+  });
+
+  it('builds a valid OOXML DOCX ZIP archive with escaped XML and hyperlinks', () => {
+    assert.equal(escapeXml('a<b>&"\'\u0000c'), 'a&lt;b&gt;&amp;&quot;&apos;c');
+
+    const bytes = buildExportDocxBytes(samplePayload);
+    // ZIP local file header signature: PK\x03\x04
+    assert.equal(bytes[0], 0x50);
+    assert.equal(bytes[1], 0x4b);
+    assert.equal(bytes[2], 0x03);
+    assert.equal(bytes[3], 0x04);
+
+    // End of central directory signature: PK\x05\x06 near the tail
+    const eocdOffset = bytes.length - 22;
+    assert.equal(bytes[eocdOffset], 0x50);
+    assert.equal(bytes[eocdOffset + 1], 0x4b);
+    assert.equal(bytes[eocdOffset + 2], 0x05);
+    assert.equal(bytes[eocdOffset + 3], 0x06);
+
+    const text = new TextDecoder('utf-8').decode(bytes);
+    for (const part of [
+      '[Content_Types].xml',
+      '_rels/.rels',
+      'word/_rels/document.xml.rels',
+      'word/styles.xml',
+      'word/document.xml',
+    ]) {
+      assert.ok(text.includes(part), `Missing DOCX part: ${part}`);
+    }
+
+    assert.ok(text.includes('A &amp; B &lt;Guide&gt;'));
+    assert.ok(text.includes('Target="https://example.com/guide?a=1&amp;b=2"'));
+    assert.equal(text.includes('Target="example.com/no-scheme"'), false);
+    assert.ok(text.includes('Noteswith control char'));
   });
 });

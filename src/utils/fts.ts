@@ -1,4 +1,7 @@
 const TOKEN_PATTERN = /[\p{L}\p{N}_]+/gu;
+const EDGE_WRAPPER_PATTERN = /^["'()\[\]{},;]+|["'()\[\]{},;]+$/g;
+const HAS_WORD_CHAR_PATTERN = /[\p{L}\p{N}_]/u;
+const HAS_SYMBOL_CHAR_PATTERN = /[^\p{L}\p{N}_]/u;
 
 /**
  * Extracts lowercased word/number tokens aligned with SQLite FTS5 `unicode61`.
@@ -44,6 +47,51 @@ export function buildFtsMatchQuery(rawQuery: string): string | null {
   }
 
   return tokens.map((token) => `"${token}"*`).join(' ');
+}
+
+/**
+ * Extracts lowercased whitespace-delimited raw terms that contain at least one
+ * non-alphanumeric symbol (e.g. `c++`, `c#`, `foo-bar`, `.net`) after stripping
+ * outer query wrapper punctuation (`"`, `'`, parens, brackets, commas, semicolons).
+ * Used as a post-filter after FTS5 candidate lookup because `unicode61` drops symbols.
+ */
+export function extractSymbolSearchTerms(rawQuery: string): string[] {
+  const parts = rawQuery.trim().split(/\s+/);
+  const seen = new Set<string>();
+  const terms: string[] = [];
+
+  for (const part of parts) {
+    const cleaned = part.replace(EDGE_WRAPPER_PATTERN, '').toLowerCase();
+    if (
+      cleaned.length > 0 &&
+      HAS_WORD_CHAR_PATTERN.test(cleaned) &&
+      HAS_SYMBOL_CHAR_PATTERN.test(cleaned) &&
+      !seen.has(cleaned)
+    ) {
+      seen.add(cleaned);
+      terms.push(cleaned);
+    }
+  }
+
+  return terms;
+}
+
+/**
+ * Checks whether every symbol-bearing search term appears as a case-insensitive
+ * substring in at least one of the provided searchable fields.
+ */
+export function matchesSymbolSearchTerms(
+  symbolTerms: readonly string[],
+  fields: readonly string[]
+): boolean {
+  if (symbolTerms.length === 0) {
+    return true;
+  }
+
+  const normalizedFields = fields.map((field) => field.toLowerCase());
+  return symbolTerms.every((term) =>
+    normalizedFields.some((field) => field.includes(term))
+  );
 }
 
 /**

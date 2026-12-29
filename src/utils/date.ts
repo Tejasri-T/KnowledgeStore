@@ -110,6 +110,38 @@ export function validateDateRange(
 }
 
 /**
+ * Converts a local `YYYY-MM-DD` date key to a local `Date` anchored at noon
+ * (avoiding DST midnight shift edge cases in calendar pickers).
+ * Returns `null` for malformed or impossible dates.
+ */
+export function localDateKeyToDate(dateKey: string): Date | null {
+  const parsed = parseLocalDateKey(dateKey);
+  if (!parsed) {
+    return null;
+  }
+
+  return new Date(parsed.year, parsed.month - 1, parsed.day, 12, 0, 0, 0);
+}
+
+/**
+ * Formats a local `YYYY-MM-DD` date key for compact display in the user's locale.
+ */
+export function formatDisplayDateKey(dateKey: string): string {
+  const date = localDateKeyToDate(dateKey);
+  if (!date) {
+    return dateKey;
+  }
+
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      dateStyle: 'medium',
+    }).format(date);
+  } catch {
+    return dateKey;
+  }
+}
+
+/**
  * Formats an ISO-8601 UTC timestamp for display in the user's local timezone.
  */
 export function formatDisplayDateTime(isoString: string): string {

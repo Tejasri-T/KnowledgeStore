@@ -22,8 +22,10 @@ import {
 } from '@/utils/date';
 import {
   buildFtsMatchQuery,
+  extractSymbolSearchTerms,
   flattenKeywordsForFts,
   hasSearchText,
+  matchesSymbolSearchTerms,
 } from '@/utils/fts';
 import { createId } from '@/utils/id';
 import type { ItemRepository, RepositoryDependencies } from './types';
@@ -397,12 +399,14 @@ export function createItemRepository(
 
       const rawSearch = params.search ?? '';
       let ftsQuery: string | null = null;
+      let symbolTerms: string[] = [];
       if (hasSearchText(rawSearch)) {
         ftsQuery = buildFtsMatchQuery(rawSearch);
         // Punctuation-only query has no indexable FTS tokens -> empty result without error.
         if (ftsQuery === null) {
           return [];
         }
+        symbolTerms = extractSymbolSearchTerms(rawSearch);
       }
 
       const whereClauses: string[] = [];
@@ -488,7 +492,21 @@ export function createItemRepository(
         rows.map((row) => row.id)
       );
 
-      return rows.map((row) => mapItemRow(row, keywordMap.get(row.id) ?? []));
+      const items = rows.map((row) =>
+        mapItemRow(row, keywordMap.get(row.id) ?? [])
+      );
+
+      if (symbolTerms.length === 0) {
+        return items;
+      }
+
+      return items.filter((item) =>
+        matchesSymbolSearchTerms(symbolTerms, [
+          item.name,
+          item.description ?? '',
+          ...item.keywords.map((keyword) => keyword.name),
+        ])
+      );
     },
 
     async listKeywords() {

@@ -108,3 +108,22 @@ export function validateDateRange(
 
   return { valid: true };
 }
+
+/**
+ * Formats an ISO-8601 UTC timestamp for display in the user's local timezone.
+ */
+export function formatDisplayDateTime(isoString: string): string {
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) {
+    return isoString;
+  }
+
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(date);
+  } catch {
+    return date.toLocaleString();
+  }
+}

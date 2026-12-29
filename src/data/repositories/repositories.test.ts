@@ -310,6 +310,46 @@ describe('SQLite repositories integration', () => {
     assert.equal(inRange.length, 3);
   });
 
+  it('supports querying Others with or without custom subcategories', async () => {
+    const subCat = await repos.categories.create({
+      name: 'Cooking',
+      parentId: OTHERS_CATEGORY_ID,
+    });
+    await repos.items.create({
+      name: 'Direct Other Item',
+      typeId: OTHER_TYPE_ID,
+      categoryId: OTHERS_CATEGORY_ID,
+    });
+    await repos.items.create({
+      name: 'Pasta Recipe',
+      typeId: OTHER_TYPE_ID,
+      categoryId: subCat.id,
+    });
+    await repos.items.create({
+      name: 'Tech Article',
+      typeId: 'type_article',
+      categoryId: 'cat_technology',
+    });
+
+    const allOthers = await repos.items.query({
+      sidebarCategoryId: OTHERS_CATEGORY_ID,
+      includeSubcategories: true,
+    });
+    assert.deepEqual(
+      allOthers.map((i) => i.name).sort(),
+      ['Direct Other Item', 'Pasta Recipe']
+    );
+
+    const directOnly = await repos.items.query({
+      sidebarCategoryId: OTHERS_CATEGORY_ID,
+      includeSubcategories: false,
+    });
+    assert.deepEqual(
+      directOnly.map((i) => i.name),
+      ['Direct Other Item']
+    );
+  });
+
   it('persists preferences and builds a versioned export payload', async () => {
     assert.equal(await repos.preferences.getThemePreference(), 'system');
     assert.equal(await repos.preferences.getViewMode(), 'grid');

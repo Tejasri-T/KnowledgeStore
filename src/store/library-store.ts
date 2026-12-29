@@ -5,6 +5,7 @@ import {
   createEmptyFilters,
   DEFAULT_SORT_OPTION,
   type ItemFilters,
+  type OthersScope,
   type ViewMode,
 } from '@/domain/filters';
 
@@ -20,6 +21,8 @@ export type RemovableFilterKind =
 type LibraryState = {
   /** Active sidebar scope (`null` means All Items). */
   selectedCategoryId: string | null;
+  /** Sub-filter when viewing `Others` (`all` includes custom subcategories; `direct` shows only items directly in `Others`). */
+  othersScope: OthersScope;
   /** Applied Advanced Filter selections (drafts remain local to `/filters`). */
   filters: ItemFilters;
   /** Current Home screen layout mode (persisted via `preferencesRepository`). */
@@ -28,6 +31,7 @@ type LibraryState = {
   dataVersion: number;
 
   setSelectedCategory: (categoryId: string | null) => void;
+  setOthersScope: (scope: OthersScope) => void;
   applyFilters: (filters: ItemFilters) => void;
   removeFilter: (kind: RemovableFilterKind, id?: string) => void;
   clearFilters: () => void;
@@ -41,12 +45,18 @@ type LibraryState = {
  */
 export const useLibraryStore = create<LibraryState>((set) => ({
   selectedCategoryId: null,
+  othersScope: 'all',
   filters: createEmptyFilters(),
   viewMode: 'grid',
   dataVersion: 0,
 
   setSelectedCategory: (categoryId) =>
-    set({ selectedCategoryId: categoryId }),
+    set({
+      selectedCategoryId: categoryId,
+      othersScope: 'all',
+    }),
+
+  setOthersScope: (othersScope) => set({ othersScope }),
 
   applyFilters: (nextFilters) =>
     set((state) => ({

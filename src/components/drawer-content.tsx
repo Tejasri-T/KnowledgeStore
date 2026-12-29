@@ -232,9 +232,22 @@ export function DrawerContent(props: DrawerContentComponentProps) {
 
   const handleSelectCategory = (categoryId: string) => {
     setSelectedCategory(categoryId);
+    if (categoryId === OTHERS_CATEGORY_ID) {
+      setOthersExpanded(true);
+    }
     navigation.navigate('index');
     navigation.closeDrawer();
   };
+
+  const othersTotalCount = useMemo(() => {
+    if (!othersCategory) {
+      return 0;
+    }
+    return (
+      othersCategory.itemCount +
+      customSubcategories.reduce((sum, cat) => sum + cat.itemCount, 0)
+    );
+  }, [othersCategory, customSubcategories]);
 
   const handleSelectSettings = () => {
     navigation.navigate('settings');
@@ -384,7 +397,7 @@ export function DrawerContent(props: DrawerContentComponentProps) {
                       : 'ellipsis-horizontal-circle-outline'
                   }
                   selected={isOthersSelected}
-                  count={othersCategory.itemCount}
+                  count={othersTotalCount}
                   onPress={() => handleSelectCategory(othersCategory.id)}
                   rightSlot={
                     <Pressable

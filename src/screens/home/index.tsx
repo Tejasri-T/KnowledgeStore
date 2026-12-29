@@ -12,10 +12,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AppText, EmptyState, ErrorState, Fab } from '@/components';
+import { AppText, Chip, EmptyState, ErrorState, Fab } from '@/components';
 import { getRepositories } from '@/data/repositories';
 import { hasActiveFilters } from '@/domain/filters';
-import type { ItemWithDetails } from '@/domain/models';
+import { OTHERS_CATEGORY_ID, type ItemWithDetails } from '@/domain/models';
 import { useTheme } from '@/hooks/use-theme';
 import { useToast } from '@/hooks/use-toast';
 import { useLibraryStore } from '@/store/library-store';
@@ -34,7 +34,7 @@ function getErrorMessage(error: unknown): string {
 }
 
 export function HomeScreen() {
-  const { colors, spacing, touchTarget } = useTheme();
+  const { borderWidth, colors, spacing, touchTarget } = useTheme();
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
   const toast = useToast();
@@ -43,6 +43,8 @@ export function HomeScreen() {
   const selectedCategoryId = useLibraryStore(
     (state) => state.selectedCategoryId
   );
+  const othersScope = useLibraryStore((state) => state.othersScope);
+  const setOthersScope = useLibraryStore((state) => state.setOthersScope);
   const filters = useLibraryStore((state) => state.filters);
   const viewMode = useLibraryStore((state) => state.viewMode);
   const dataVersion = useLibraryStore((state) => state.dataVersion);
@@ -61,6 +63,9 @@ export function HomeScreen() {
 
   const filtersActive = useMemo(() => hasActiveFilters(filters), [filters]);
   const hasCategoryFilterOverride = filters.categoryIds.length > 0;
+  const isOthersView =
+    !hasCategoryFilterOverride && selectedCategoryId === OTHERS_CATEGORY_ID;
+  const includeOthersSubcategories = isOthersView && othersScope === 'all';
   const isGrid = viewMode === 'grid';
 
   const horizontalPadding = spacing.lg;
@@ -95,6 +100,7 @@ export function HomeScreen() {
       const [itemRows, selectedCategory] = await Promise.all([
         repos.items.query({
           sidebarCategoryId: selectedCategoryId,
+          includeSubcategories: includeOthersSubcategories,
           filters,
         }),
         selectedCategoryId && !hasCategoryFilterOverride
@@ -120,7 +126,12 @@ export function HomeScreen() {
       setErrorMessage(getErrorMessage(error));
       setStatus('error');
     }
-  }, [selectedCategoryId, filters, hasCategoryFilterOverride]);
+  }, [
+    selectedCategoryId,
+    includeOthersSubcategories,
+    filters,
+    hasCategoryFilterOverride,
+  ]);
 
   useEffect(() => {
     void loadLibrary();
@@ -180,13 +191,19 @@ export function HomeScreen() {
 
   const listBottomPadding = Math.max(insets.bottom, spacing.lg) + touchTarget.fab + spacing.xl;
 
-  const emptyTitle = selectedCategoryId
-    ? `No items in ${resolvedCategoryTitle ?? 'this category'}`
-    : 'No items yet';
+  const emptyTitle =
+    isOthersView && othersScope === 'direct'
+      ? 'No unnamed items in Others'
+      : selectedCategoryId
+        ? `No items in ${resolvedCategoryTitle ?? 'this category'}`
+        : 'No items yet';
 
-  const emptyDescription = selectedCategoryId
-    ? 'Save something to this category or switch back to All Items from the menu.'
-    : 'Save websites, videos, notes, and ideas to build your offline library.';
+  const emptyDescription =
+    isOthersView && othersScope === 'direct'
+      ? 'Items saved under custom subcategories appear in the All tab.'
+      : selectedCategoryId
+        ? 'Save something to this category or switch back to All Items from the menu.'
+        : 'Save websites, videos, notes, and ideas to build your offline library.';
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -198,6 +215,37 @@ export function HomeScreen() {
         onOpenFilters={handleOpenFilters}
         onToggleViewMode={() => void handleToggleViewMode()}
       />
+
+      {isOthersView ? (
+        <View
+          style={[
+            styles.othersTabsRow,
+            {
+              paddingHorizontal: horizontalPadding,
+              paddingVertical: spacing.sm,
+              gap: spacing.sm,
+              borderBottomWidth: borderWidth.hairline,
+              borderBottomColor: colors.border,
+              backgroundColor: colors.background,
+            },
+          ]}
+        >
+          <Chip
+            label="All"
+            variant="filter"
+            size="sm"
+            selected={othersScope === 'all'}
+            onPress={() => setOthersScope('all')}
+          />
+          <Chip
+            label="Others only"
+            variant="filter"
+            size="sm"
+            selected={othersScope === 'direct'}
+            onPress={() => setOthersScope('direct')}
+          />
+        </View>
+      ) : null}
 
       {status === 'loading' && items.length === 0 ? (
         <View style={styles.centered}>
@@ -278,6 +326,10 @@ export function HomeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  othersTabsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   centered: {
     flex: 1,

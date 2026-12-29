@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -14,6 +14,10 @@ import {
   Fab,
   IconButton,
 } from '@/components';
+import {
+  getDatabaseDiagnostics,
+  type DatabaseDiagnostics,
+} from '@/data/database';
 import { useTheme } from '@/hooks/use-theme';
 import { useToast } from '@/hooks/use-toast';
 import {
@@ -82,6 +86,23 @@ export default function ThemeComponentsPreviewScreen() {
   const [dialogVisible, setDialogVisible] = useState(false);
   const [destructiveDialogVisible, setDestructiveDialogVisible] = useState(false);
   const [buttonLoading, setButtonLoading] = useState(false);
+  const [dbInfo, setDbInfo] = useState<DatabaseDiagnostics | null>(null);
+  const [dbInfoError, setDbInfoError] = useState<string | null>(null);
+
+  const loadDiagnostics = () => {
+    setDbInfoError(null);
+    getDatabaseDiagnostics()
+      .then((diagnostics) => setDbInfo(diagnostics))
+      .catch((error: unknown) => {
+        setDbInfoError(
+          error instanceof Error ? error.message : 'Could not read DB status.'
+        );
+      });
+  };
+
+  useEffect(() => {
+    loadDiagnostics();
+  }, []);
 
   const toggleFilter = (label: string) => {
     setSelectedFilters((prev) =>
@@ -117,9 +138,51 @@ export default function ThemeComponentsPreviewScreen() {
         <View style={{ gap: spacing.xs }}>
           <AppText variant="title">KnowledgeStore</AppText>
           <AppText variant="caption" color="textSecondary">
-            Stage 2 Preview — Active mode: {mode}
+            Stage 3 DB Ready / Stage 2 Preview — Active mode: {mode}
           </AppText>
         </View>
+
+        <PreviewSection title="Database Diagnostics (Stage 3)">
+          {dbInfoError ? (
+            <AppText variant="caption" color="dangerText">
+              {dbInfoError}
+            </AppText>
+          ) : dbInfo ? (
+            <View style={{ gap: spacing.xs }}>
+              <AppText variant="bodyMedium">
+                {dbInfo.databaseName} (user_version = {dbInfo.userVersion})
+              </AppText>
+              <AppText variant="caption" color="textSecondary">
+                Categories: {dbInfo.categoryCount} · Types: {dbInfo.typeCount} · Items:{' '}
+                {dbInfo.itemCount}
+              </AppText>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
+                <Chip
+                  label={dbInfo.foreignKeysEnabled ? 'FK: ON' : 'FK: OFF'}
+                  size="sm"
+                  variant={dbInfo.foreignKeysEnabled ? 'accent' : 'neutral'}
+                />
+                <Chip
+                  label={dbInfo.ftsAvailable ? 'FTS5: Ready' : 'FTS5: Missing'}
+                  size="sm"
+                  variant={dbInfo.ftsAvailable ? 'accent' : 'neutral'}
+                />
+              </View>
+            </View>
+          ) : (
+            <AppText variant="caption" color="textMuted">
+              Reading database status...
+            </AppText>
+          )}
+          <View style={{ flexDirection: 'row' }}>
+            <AppButton
+              title="Refresh DB Status"
+              size="sm"
+              variant="secondary"
+              onPress={loadDiagnostics}
+            />
+          </View>
+        </PreviewSection>
 
         <PreviewSection title="Theme Preference">
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>

@@ -2,6 +2,7 @@ import { validateDateRange, type DateRangeValidationResult } from '@/utils/date'
 
 export type SortOption = 'newest' | 'oldest' | 'alphabetical';
 export type ViewMode = 'grid' | 'list';
+export type OthersScope = 'all' | 'direct';
 
 export type ItemFilters = {
   categoryIds: string[];
@@ -15,6 +16,8 @@ export type ItemFilters = {
 export type ItemQueryParams = {
   search?: string;
   sidebarCategoryId?: string | null;
+  /** When `true` and `sidebarCategoryId` is `cat_others` (with no filter override), includes custom subcategories nested under Others. */
+  includeSubcategories?: boolean;
   filters?: ItemFilters;
 };
 

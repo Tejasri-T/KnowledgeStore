@@ -9,7 +9,7 @@ import {
   type ItemQueryParams,
   type SortOption,
 } from '@/domain/filters';
-import type { ItemWithDetails, Keyword } from '@/domain/models';
+import { OTHERS_CATEGORY_ID, type ItemWithDetails, type Keyword } from '@/domain/models';
 import {
   RepositoryError,
   validateItemInput,
@@ -420,10 +420,20 @@ export function createItemRepository(
         filters.categoryIds
       );
       if (effectiveCategoryIds !== null) {
-        whereClauses.push(
-          `i.category_id IN (${placeholders(effectiveCategoryIds.length)})`
-        );
-        bindParams.push(...effectiveCategoryIds);
+        const shouldIncludeOthersSubcategories =
+          params.includeSubcategories === true &&
+          filters.categoryIds.length === 0 &&
+          params.sidebarCategoryId === OTHERS_CATEGORY_ID;
+
+        if (shouldIncludeOthersSubcategories) {
+          whereClauses.push('(i.category_id = ? OR c.parent_id = ?)');
+          bindParams.push(OTHERS_CATEGORY_ID, OTHERS_CATEGORY_ID);
+        } else {
+          whereClauses.push(
+            `i.category_id IN (${placeholders(effectiveCategoryIds.length)})`
+          );
+          bindParams.push(...effectiveCategoryIds);
+        }
       }
 
       if (filters.typeIds.length > 0) {

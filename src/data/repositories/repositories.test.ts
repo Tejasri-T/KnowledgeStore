@@ -104,6 +104,15 @@ describe('SQLite repositories integration', () => {
     assert.equal(custom.parentId, OTHERS_CATEGORY_ID);
     assert.equal(custom.isPredefined, false);
 
+    // Main (top-level) category creation via parentId: null
+    const main = await repos.categories.create({
+      name: 'Finance',
+      parentId: null,
+    });
+    assert.equal(main.parentId, null);
+    assert.equal(main.isPredefined, false);
+    await repos.categories.delete(main.id);
+
     // Case-insensitive duplicate rejection
     await assert.rejects(
       () => repos.categories.create({ name: '  cooking ' }),

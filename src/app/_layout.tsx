@@ -7,7 +7,10 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { ErrorState, ToastHost } from '@/components';
 import { initializeDatabase } from '@/data/database';
+import { getRepositories } from '@/data/repositories';
 import { useTheme } from '@/hooks/use-theme';
+import { useLibraryStore } from '@/store/library-store';
+import { usePreferencesStore } from '@/store/preferences-store';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -34,8 +37,16 @@ export default function RootLayout() {
     let cancelled = false;
 
     initializeDatabase()
-      .then(() => {
+      .then(async () => {
+        const repos = getRepositories();
+        const [savedTheme, savedViewMode] = await Promise.all([
+          repos.preferences.getThemePreference(),
+          repos.preferences.getViewMode(),
+        ]);
+
         if (!cancelled) {
+          usePreferencesStore.getState().markHydrated(savedTheme);
+          useLibraryStore.getState().setViewMode(savedViewMode);
           setDbState({ status: 'ready' });
         }
       })

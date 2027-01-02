@@ -63,6 +63,21 @@ export type CollectionItem = {
   addedAt: string;
 };
 
+export type ItemImage = {
+  id: string;
+  itemId: string;
+  /**
+   * Relative path under app document storage on native (e.g. `item-images/<itemId>/<id>.jpg`)
+   * so stored references survive iOS sandbox container UUID changes. On web, stores the URI directly.
+   */
+  filePath: string;
+  mimeType: string | null;
+  width: number | null;
+  height: number | null;
+  sortOrder: number;
+  createdAt: string;
+};
+
 export type ItemWithDetails = Item & {
   typeName: string;
   categoryName: string;

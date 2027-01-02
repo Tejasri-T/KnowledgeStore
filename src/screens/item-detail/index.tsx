@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
+import * as ImagePicker from 'expo-image-picker';
 import { router, Stack } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -27,12 +28,20 @@ import {
   type CollectionMembership,
   type CollectionWithCount,
 } from '@/data/repositories';
-import type { ItemWithDetails } from '@/domain/models';
+import type { ItemImage, ItemWithDetails } from '@/domain/models';
 import { useTheme } from '@/hooks/use-theme';
 import { useToast } from '@/hooks/use-toast';
 import { useLibraryStore } from '@/store/library-store';
 import { formatDisplayDateTime } from '@/utils/date';
+import {
+  copyPickedImageToStorage,
+  deleteItemImagesDirectory,
+  deleteStoredItemImage,
+  type StoredItemImageMetadata,
+} from '@/utils/item-image-storage';
 import { CollectionPickerSheet } from './collection-picker-sheet';
+import { ImageViewerModal } from './image-viewer-modal';
+import { ItemImagesSection } from './item-images-section';
 
 export type ItemDetailScreenProps = {
   itemId: string;
@@ -64,6 +73,15 @@ export function ItemDetailScreen({ itemId }: ItemDetailScreenProps) {
   const [allCollections, setAllCollections] = useState<CollectionWithCount[]>(
     []
   );
+  const [itemImages, setItemImages] = useState<ItemImage[]>([]);
+  const [addingImages, setAddingImages] = useState(false);
+  const [viewerState, setViewerState] = useState<{
+    visible: boolean;
+    initialIndex: number;
+  }>({ visible: false, initialIndex: 0 });
+  const [imagePendingDelete, setImagePendingDelete] =
+    useState<ItemImage | null>(null);
+  const [deletingImage, setDeletingImage] = useState(false);
   const [collectionPickerVisible, setCollectionPickerVisible] = useState(false);
   const [savingCollections, setSavingCollections] = useState(false);
   const [deleteDialogVisible, setDeleteDialogVisible] = useState(false);
@@ -83,21 +101,24 @@ export function ItemDetailScreen({ itemId }: ItemDetailScreenProps) {
 
     try {
       const repos = getRepositories();
-      const [record, assignedCollections, availableCollections] =
+      const [record, assignedCollections, availableCollections, images] =
         await Promise.all([
           repos.items.getById(itemId),
           repos.collections.listForItem(itemId),
           repos.collections.listWithCounts(),
+          repos.itemImages.listForItem(itemId),
         ]);
       if (!record) {
         setItem(null);
         setItemCollections([]);
+        setItemImages([]);
         setLoadState('not_found');
         return;
       }
       setItem(record);
       setItemCollections(assignedCollections);
       setAllCollections(availableCollections);
+      setItemImages(images);
       setLoadState('ready');
     } catch (error: unknown) {
       setErrorMessage(
@@ -208,13 +229,123 @@ export function ItemDetailScreen({ itemId }: ItemDetailScreenProps) {
     }
   };
 
+  const handleAddImages = async () => {
+    if (!item || addingImages) {
+      return;
+    }
+
+    setAddingImages(true);
+    const copied: StoredItemImageMetadata[] = [];
+    let failedCopyCount = 0;
+
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: true,
+        orderedSelection: true,
+        quality: 0.9,
+      });
+
+      if (result.canceled || result.assets.length === 0) {
+        return;
+      }
+
+      for (const asset of result.assets) {
+        try {
+          const stored = await copyPickedImageToStorage(item.id, asset);
+          copied.push(stored);
+        } catch {
+          failedCopyCount += 1;
+        }
+      }
+
+      if (copied.length === 0) {
+        toast.show({
+          message: 'Could not save the selected images locally.',
+          variant: 'error',
+        });
+        return;
+      }
+
+      let saved: ItemImage[];
+      try {
+        saved = await getRepositories().itemImages.addMany(item.id, copied);
+      } catch (dbError: unknown) {
+        for (const entry of copied) {
+          deleteStoredItemImage(entry.filePath);
+        }
+        throw dbError;
+      }
+
+      setItemImages((prev) => [...prev, ...saved]);
+
+      const addedLabel =
+        saved.length === 1 ? '1 image added.' : `${saved.length} images added.`;
+      if (failedCopyCount > 0) {
+        const failedLabel =
+          failedCopyCount === 1
+            ? '1 image could not be saved.'
+            : `${failedCopyCount} images could not be saved.`;
+        toast.show({
+          message: `${addedLabel} ${failedLabel}`,
+          variant: 'info',
+        });
+      } else {
+        toast.show({
+          message: addedLabel,
+          variant: 'success',
+        });
+      }
+    } catch (error: unknown) {
+      toast.show({
+        message: getErrorMessage(error, 'Could not add images to this item.'),
+        variant: 'error',
+      });
+    } finally {
+      setAddingImages(false);
+    }
+  };
+
+  const handleRequestDeleteImage = (image: ItemImage) => {
+    setViewerState((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+    setImagePendingDelete(image);
+  };
+
+  const handleConfirmDeleteImage = async () => {
+    if (!imagePendingDelete || deletingImage) {
+      return;
+    }
+    setDeletingImage(true);
+    try {
+      const deleted = await getRepositories().itemImages.delete(
+        imagePendingDelete.id
+      );
+      setImagePendingDelete(null);
+      if (deleted) {
+        deleteStoredItemImage(deleted.filePath);
+        setItemImages((prev) => prev.filter((entry) => entry.id !== deleted.id));
+        toast.show({ message: 'Image removed.', variant: 'success' });
+      }
+    } catch (error: unknown) {
+      toast.show({
+        message: getErrorMessage(error, 'Could not remove image.'),
+        variant: 'error',
+      });
+    } finally {
+      setDeletingImage(false);
+    }
+  };
+
   const handleConfirmDelete = async () => {
     if (!item || deleting) {
       return;
     }
     setDeleting(true);
     try {
-      await getRepositories().items.delete(item.id);
+      const deleted = await getRepositories().items.delete(item.id);
+      if (deleted) {
+        deleteItemImagesDirectory(item.id);
+      }
       isDeletedRef.current = true;
       setDeleteDialogVisible(false);
       bumpDataVersion();
@@ -433,6 +564,16 @@ export function ItemDetailScreen({ itemId }: ItemDetailScreenProps) {
           </View>
         ) : null}
 
+        <ItemImagesSection
+          images={itemImages}
+          adding={addingImages}
+          onAddImages={() => void handleAddImages()}
+          onPressImage={(index) =>
+            setViewerState({ visible: true, initialIndex: index })
+          }
+          onRequestDeleteImage={handleRequestDeleteImage}
+        />
+
         <View style={cardStyle}>
           <View style={styles.collectionHeaderRow}>
             <AppText
@@ -635,6 +776,29 @@ export function ItemDetailScreen({ itemId }: ItemDetailScreenProps) {
             setCollectionPickerVisible(false);
           }
         }}
+      />
+
+      <ImageViewerModal
+        visible={viewerState.visible}
+        images={itemImages}
+        initialIndex={viewerState.initialIndex}
+        onClose={() => setViewerState((prev) => ({ ...prev, visible: false }))}
+        onRequestDeleteImage={handleRequestDeleteImage}
+      />
+
+      <ConfirmDialog
+        visible={imagePendingDelete !== null}
+        title="Remove image?"
+        message="This will permanently remove this image from this item."
+        confirmLabel="Remove"
+        destructive
+        loading={deletingImage}
+        onCancel={() => {
+          if (!deletingImage) {
+            setImagePendingDelete(null);
+          }
+        }}
+        onConfirm={() => void handleConfirmDeleteImage()}
       />
 
       <ConfirmDialog

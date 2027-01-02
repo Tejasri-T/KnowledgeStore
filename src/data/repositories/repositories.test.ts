@@ -521,7 +521,7 @@ describe('SQLite repositories integration', () => {
     `);
 
     const migratedVersion = await runMigrations(v1Exec);
-    assert.equal(migratedVersion, 2);
+    assert.equal(migratedVersion, 3);
     const v2Repos = createRepositories(v1Exec, {
       generateId: nextId,
       now: nextTime,
@@ -785,5 +785,90 @@ describe('SQLite repositories integration', () => {
     assert.equal(delBig.removedMembershipCount, 30);
     assert.equal(await repos.items.countAll(), 30);
     assert.equal(await repos.collections.countForItem(itemIds[0]), 12);
+  });
+
+  it('stores, orders, deletes, and cascades item images', async () => {
+    const itemA = await repos.items.create({
+      name: 'Reference Sketches',
+      typeId: OTHER_TYPE_ID,
+      categoryId: OTHERS_CATEGORY_ID,
+    });
+    const itemB = await repos.items.create({
+      name: 'Architecture Notes',
+      typeId: OTHER_TYPE_ID,
+      categoryId: OTHERS_CATEGORY_ID,
+    });
+
+    assert.deepEqual(await repos.itemImages.listForItem(itemA.id), []);
+
+    // First batch starts at sortOrder 0
+    const batch1 = await repos.itemImages.addMany(itemA.id, [
+      {
+        filePath: `item-images/${itemA.id}/one.jpg`,
+        mimeType: 'image/jpeg',
+        width: 1200,
+        height: 900,
+      },
+      {
+        filePath: `item-images/${itemA.id}/two.png`,
+        mimeType: 'image/png',
+        width: 800,
+        height: 600,
+      },
+    ]);
+    assert.equal(batch1.length, 2);
+    assert.deepEqual(
+      batch1.map((img) => img.sortOrder),
+      [0, 1]
+    );
+
+    // Second batch appends after existing max sortOrder
+    const batch2 = await repos.itemImages.addMany(itemA.id, [
+      {
+        filePath: `item-images/${itemA.id}/three.webp`,
+        mimeType: 'image/webp',
+      },
+    ]);
+    assert.equal(batch2[0].sortOrder, 2);
+    assert.equal(batch2[0].width, null);
+    assert.equal(batch2[0].height, null);
+
+    // Item scoping
+    await repos.itemImages.addMany(itemB.id, [
+      { filePath: `item-images/${itemB.id}/only.jpg` },
+    ]);
+    assert.equal((await repos.itemImages.listForItem(itemA.id)).length, 3);
+    assert.equal((await repos.itemImages.listForItem(itemB.id)).length, 1);
+
+    // Rejects empty path and unknown itemId
+    await assert.rejects(
+      () => repos.itemImages.addMany(itemA.id, [{ filePath: '   ' }]),
+      (err: unknown) =>
+        err instanceof RepositoryError && err.code === 'VALIDATION'
+    );
+    await assert.rejects(
+      () =>
+        repos.itemImages.addMany('missing_item', [
+          { filePath: 'item-images/missing/a.jpg' },
+        ]),
+      (err: unknown) =>
+        err instanceof RepositoryError && err.code === 'VALIDATION'
+    );
+
+    // Deleting a single image returns it and leaves siblings intact
+    const removed = await repos.itemImages.delete(batch1[0].id);
+    assert.equal(removed?.id, batch1[0].id);
+    assert.equal(removed?.filePath, `item-images/${itemA.id}/one.jpg`);
+    assert.equal(await repos.itemImages.delete(batch1[0].id), null);
+    assert.deepEqual(
+      (await repos.itemImages.listForItem(itemA.id)).map((img) => img.id),
+      [batch1[1].id, batch2[0].id]
+    );
+
+    // Deleting the parent item cascades image rows
+    const itemDeleted = await repos.items.delete(itemA.id);
+    assert.equal(itemDeleted, true);
+    assert.deepEqual(await repos.itemImages.listForItem(itemA.id), []);
+    assert.equal((await repos.itemImages.listForItem(itemB.id)).length, 1);
   });
 });

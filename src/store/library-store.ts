@@ -29,6 +29,8 @@ type LibraryState = {
   overriddenOthersScope: OthersScope;
   /** Applied Advanced Filter selections (drafts remain local to `/filters`). */
   filters: ItemFilters;
+  /** Isolated Advanced Filter selections keyed by `collectionId`. */
+  collectionFiltersById: Record<string, ItemFilters>;
   /** Current Home screen layout mode (persisted via `preferencesRepository`). */
   viewMode: ViewMode;
   /** Monotonic counter incremented after any DB mutation so screens re-query SQLite. */
@@ -39,9 +41,60 @@ type LibraryState = {
   applyFilters: (filters: ItemFilters) => void;
   removeFilter: (kind: RemovableFilterKind, id?: string) => void;
   clearFilters: () => void;
+  applyCollectionFilters: (collectionId: string, filters: ItemFilters) => void;
+  removeCollectionFilter: (
+    collectionId: string,
+    kind: RemovableFilterKind,
+    id?: string
+  ) => void;
+  clearCollectionFilters: (collectionId: string) => void;
+  deleteCollectionFilters: (collectionId: string) => void;
+  pruneFilterEntityId: (
+    kind: 'category' | 'type' | 'keyword',
+    id: string
+  ) => void;
   setViewMode: (viewMode: ViewMode) => void;
   bumpDataVersion: () => void;
 };
+
+function removeFilterFrom(
+  current: ItemFilters,
+  kind: RemovableFilterKind,
+  id?: string
+): ItemFilters {
+  const next = cloneFilters(current);
+
+  switch (kind) {
+    case 'category':
+      next.categoryIds = id
+        ? next.categoryIds.filter((item) => item !== id)
+        : [];
+      break;
+    case 'type':
+      next.typeIds = id ? next.typeIds.filter((item) => item !== id) : [];
+      break;
+    case 'keyword':
+      next.keywordIds = id
+        ? next.keywordIds.filter((item) => item !== id)
+        : [];
+      break;
+    case 'dateFrom':
+      next.dateFrom = null;
+      break;
+    case 'dateTo':
+      next.dateTo = null;
+      break;
+    case 'dateRange':
+      next.dateFrom = null;
+      next.dateTo = null;
+      break;
+    case 'sort':
+      next.sort = DEFAULT_SORT_OPTION;
+      break;
+  }
+
+  return next;
+}
 
 /**
  * Lightweight UI/query coordinator store.
@@ -53,6 +106,7 @@ export const useLibraryStore = create<LibraryState>((set) => ({
   overriddenCategoryId: null,
   overriddenOthersScope: 'all',
   filters: createEmptyFilters(),
+  collectionFiltersById: {},
   viewMode: 'grid',
   dataVersion: 0,
 
@@ -97,36 +151,7 @@ export const useLibraryStore = create<LibraryState>((set) => ({
 
   removeFilter: (kind, id) =>
     set((state) => {
-      const next = cloneFilters(state.filters);
-
-      switch (kind) {
-        case 'category':
-          next.categoryIds = id
-            ? next.categoryIds.filter((item) => item !== id)
-            : [];
-          break;
-        case 'type':
-          next.typeIds = id ? next.typeIds.filter((item) => item !== id) : [];
-          break;
-        case 'keyword':
-          next.keywordIds = id
-            ? next.keywordIds.filter((item) => item !== id)
-            : [];
-          break;
-        case 'dateFrom':
-          next.dateFrom = null;
-          break;
-        case 'dateTo':
-          next.dateTo = null;
-          break;
-        case 'dateRange':
-          next.dateFrom = null;
-          next.dateTo = null;
-          break;
-        case 'sort':
-          next.sort = DEFAULT_SORT_OPTION;
-          break;
-      }
+      const next = removeFilterFrom(state.filters, kind, id);
 
       if (
         kind === 'category' &&
@@ -157,6 +182,85 @@ export const useLibraryStore = create<LibraryState>((set) => ({
           }
         : { filters: createEmptyFilters() }
     ),
+
+  applyCollectionFilters: (collectionId, nextFilters) =>
+    set((state) => ({
+      collectionFiltersById: {
+        ...state.collectionFiltersById,
+        [collectionId]: cloneFilters(nextFilters),
+      },
+    })),
+
+  removeCollectionFilter: (collectionId, kind, id) =>
+    set((state) => {
+      const current = state.collectionFiltersById[collectionId];
+      if (!current) {
+        return state;
+      }
+      return {
+        collectionFiltersById: {
+          ...state.collectionFiltersById,
+          [collectionId]: removeFilterFrom(current, kind, id),
+        },
+      };
+    }),
+
+  clearCollectionFilters: (collectionId) =>
+    set((state) => {
+      if (!(collectionId in state.collectionFiltersById)) {
+        return state;
+      }
+      return {
+        collectionFiltersById: {
+          ...state.collectionFiltersById,
+          [collectionId]: createEmptyFilters(),
+        },
+      };
+    }),
+
+  deleteCollectionFilters: (collectionId) =>
+    set((state) => {
+      if (!(collectionId in state.collectionFiltersById)) {
+        return state;
+      }
+      const nextMap = { ...state.collectionFiltersById };
+      delete nextMap[collectionId];
+      return { collectionFiltersById: nextMap };
+    }),
+
+  pruneFilterEntityId: (kind, id) =>
+    set((state) => {
+      let nextCollectionFilters = state.collectionFiltersById;
+      let changed = false;
+
+      for (const [collectionId, colFilters] of Object.entries(
+        state.collectionFiltersById
+      )) {
+        const list =
+          kind === 'category'
+            ? colFilters.categoryIds
+            : kind === 'type'
+              ? colFilters.typeIds
+              : colFilters.keywordIds;
+        if (list.includes(id)) {
+          if (!changed) {
+            nextCollectionFilters = { ...state.collectionFiltersById };
+            changed = true;
+          }
+          nextCollectionFilters[collectionId] = removeFilterFrom(
+            colFilters,
+            kind,
+            id
+          );
+        }
+      }
+
+      if (!changed) {
+        return state;
+      }
+
+      return { collectionFiltersById: nextCollectionFilters };
+    }),
 
   setViewMode: (viewMode) => set({ viewMode }),
 

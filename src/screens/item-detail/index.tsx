@@ -22,12 +22,17 @@ import {
   ErrorState,
   IconButton,
 } from '@/components';
-import { getRepositories } from '@/data/repositories';
+import {
+  getRepositories,
+  type CollectionMembership,
+  type CollectionWithCount,
+} from '@/data/repositories';
 import type { ItemWithDetails } from '@/domain/models';
 import { useTheme } from '@/hooks/use-theme';
 import { useToast } from '@/hooks/use-toast';
 import { useLibraryStore } from '@/store/library-store';
 import { formatDisplayDateTime } from '@/utils/date';
+import { CollectionPickerSheet } from './collection-picker-sheet';
 
 export type ItemDetailScreenProps = {
   itemId: string;
@@ -53,6 +58,14 @@ export function ItemDetailScreen({ itemId }: ItemDetailScreenProps) {
   const [loadState, setLoadState] = useState<LoadState>('loading');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [item, setItem] = useState<ItemWithDetails | null>(null);
+  const [itemCollections, setItemCollections] = useState<
+    CollectionMembership[]
+  >([]);
+  const [allCollections, setAllCollections] = useState<CollectionWithCount[]>(
+    []
+  );
+  const [collectionPickerVisible, setCollectionPickerVisible] = useState(false);
+  const [savingCollections, setSavingCollections] = useState(false);
   const [deleteDialogVisible, setDeleteDialogVisible] = useState(false);
   const [infoDialogVisible, setInfoDialogVisible] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -69,13 +82,22 @@ export function ItemDetailScreen({ itemId }: ItemDetailScreenProps) {
     }
 
     try {
-      const record = await getRepositories().items.getById(itemId);
+      const repos = getRepositories();
+      const [record, assignedCollections, availableCollections] =
+        await Promise.all([
+          repos.items.getById(itemId),
+          repos.collections.listForItem(itemId),
+          repos.collections.listWithCounts(),
+        ]);
       if (!record) {
         setItem(null);
+        setItemCollections([]);
         setLoadState('not_found');
         return;
       }
       setItem(record);
+      setItemCollections(assignedCollections);
+      setAllCollections(availableCollections);
       setLoadState('ready');
     } catch (error: unknown) {
       setErrorMessage(
@@ -134,6 +156,56 @@ export function ItemDetailScreen({ itemId }: ItemDetailScreenProps) {
       return;
     }
     router.push({ pathname: '/item/form', params: { itemId: item.id } });
+  };
+
+  const handleOpenCollection = (collectionId: string) => {
+    router.push({ pathname: '/collection/[id]', params: { id: collectionId } });
+  };
+
+  const handleCreateCollectionInline = async (values: {
+    name: string;
+    description: string;
+  }): Promise<CollectionWithCount> => {
+    const created = await getRepositories().collections.create({
+      name: values.name,
+      description: values.description || null,
+    });
+    const withCount: CollectionWithCount = { ...created, itemCount: 0 };
+    setAllCollections((prev) =>
+      [...prev, withCount].sort(
+        (a, b) =>
+          a.normalizedName.localeCompare(b.normalizedName) ||
+          a.id.localeCompare(b.id)
+      )
+    );
+    bumpDataVersion();
+    return withCount;
+  };
+
+  const handleSaveCollections = async (selectedIds: string[]) => {
+    if (!item || savingCollections) {
+      return;
+    }
+    setSavingCollections(true);
+    try {
+      await getRepositories().collections.setItemCollections(
+        item.id,
+        selectedIds
+      );
+      setCollectionPickerVisible(false);
+      bumpDataVersion();
+      toast.show({
+        message: 'Collections updated.',
+        variant: 'success',
+      });
+    } catch (error: unknown) {
+      toast.show({
+        message: getErrorMessage(error, 'Could not update collections.'),
+        variant: 'error',
+      });
+    } finally {
+      setSavingCollections(false);
+    }
   };
 
   const handleConfirmDelete = async () => {
@@ -239,9 +311,25 @@ export function ItemDetailScreen({ itemId }: ItemDetailScreenProps) {
         }}
       >
         <View style={{ gap: spacing.sm }}>
-          <View style={[styles.badgeRow, { gap: spacing.xs }]}>
-            <Chip label={item.typeName} size="sm" variant="accent" />
-            <Chip label={item.categoryName} size="sm" variant="neutral" />
+          <View style={[styles.badgeHeaderRow, { gap: spacing.sm }]}>
+            <View style={[styles.badgeRow, styles.badgeRowFlex, { gap: spacing.xs }]}>
+              <Chip label={item.typeName} size="sm" variant="accent" />
+              <Chip label={item.categoryName} size="sm" variant="neutral" />
+            </View>
+            <View style={styles.titleActions}>
+              <IconButton
+                icon="create-outline"
+                accessibilityLabel={`Edit ${item.name}`}
+                color={colors.textSecondary}
+                onPress={handleEdit}
+              />
+              <IconButton
+                icon="trash-outline"
+                accessibilityLabel={`Delete ${item.name}`}
+                color={colors.dangerText}
+                onPress={() => setDeleteDialogVisible(true)}
+              />
+            </View>
           </View>
           <AppText variant="title" selectable>
             {item.name}
@@ -345,29 +433,64 @@ export function ItemDetailScreen({ itemId }: ItemDetailScreenProps) {
           </View>
         ) : null}
 
-        <View style={[styles.buttonRow, { gap: spacing.sm, paddingTop: spacing.xs }]}>
-          <AppButton
-            title="Edit"
-            variant="secondary"
-            icon={
-              <Ionicons name="create-outline" size={18} color={colors.text} />
-            }
-            onPress={handleEdit}
-            style={{ flex: 1 }}
-          />
-          <AppButton
-            title="Delete"
-            variant="destructive"
-            icon={
+        <View style={cardStyle}>
+          <View style={styles.collectionHeaderRow}>
+            <AppText
+              variant="label"
+              color="textMuted"
+              style={styles.sectionLabel}
+            >
+              Collections
+            </AppText>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                itemCollections.length > 0
+                  ? 'Manage collections for this item'
+                  : 'Add item to collection'
+              }
+              hitSlop={10}
+              onPress={() => setCollectionPickerVisible(true)}
+              style={({ pressed }) => ({
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 4,
+                opacity: pressed ? 0.6 : 1,
+              })}
+            >
               <Ionicons
-                name="trash-outline"
-                size={18}
-                color={colors.onDanger}
+                name={
+                  itemCollections.length > 0
+                    ? 'create-outline'
+                    : 'add-circle-outline'
+                }
+                size={16}
+                color={colors.accentText}
+                accessible={false}
               />
-            }
-            onPress={() => setDeleteDialogVisible(true)}
-            style={{ flex: 1 }}
-          />
+              <AppText variant="label" color="accentText">
+                {itemCollections.length > 0 ? 'Manage' : 'Add to Collection'}
+              </AppText>
+            </Pressable>
+          </View>
+
+          {itemCollections.length > 0 ? (
+            <View style={[styles.badgeRow, { gap: spacing.xs }]}>
+              {itemCollections.map((collection) => (
+                <Chip
+                  key={collection.id}
+                  label={collection.name}
+                  size="sm"
+                  variant="accent"
+                  onPress={() => handleOpenCollection(collection.id)}
+                />
+              ))}
+            </View>
+          ) : (
+            <AppText variant="caption" color="textMuted">
+              Not in any collection yet.
+            </AppText>
+          )}
         </View>
       </ScrollView>
 
@@ -500,10 +623,28 @@ export function ItemDetailScreen({ itemId }: ItemDetailScreenProps) {
         </View>
       </Modal>
 
+      <CollectionPickerSheet
+        visible={collectionPickerVisible}
+        collections={allCollections}
+        initialSelectedIds={itemCollections.map((c) => c.id)}
+        saving={savingCollections}
+        onSave={(ids) => void handleSaveCollections(ids)}
+        onCreateCollection={handleCreateCollectionInline}
+        onClose={() => {
+          if (!savingCollections) {
+            setCollectionPickerVisible(false);
+          }
+        }}
+      />
+
       <ConfirmDialog
         visible={deleteDialogVisible}
         title="Delete item?"
-        message={`This will permanently remove "${item.name}" from your library.`}
+        message={
+          itemCollections.length > 0
+            ? `This will permanently remove "${item.name}" from your library and remove it from ${itemCollections.length} ${itemCollections.length === 1 ? 'collection' : 'collections'}.`
+            : `This will permanently remove "${item.name}" from your library.`
+        }
         confirmLabel="Delete"
         destructive
         loading={deleting}
@@ -523,14 +664,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  badgeHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   badgeRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
   },
+  badgeRowFlex: {
+    flex: 1,
+  },
+  titleActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
   sectionLabel: {
     textTransform: 'uppercase',
     letterSpacing: 0.4,
+  },
+  collectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
   },
   urlText: {
     textDecorationLine: 'underline',

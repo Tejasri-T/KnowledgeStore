@@ -2,6 +2,7 @@ import { nowIsoString } from '@/utils/date';
 import {
   EXPORT_SCHEMA_VERSION,
   type CategoryRepository,
+  type CollectionRepository,
   type ExportPayload,
   type ExportRepository,
   type ItemRepository,
@@ -15,6 +16,7 @@ export function createExportRepository(
     categories: CategoryRepository;
     types: TypeRepository;
     items: ItemRepository;
+    collections: CollectionRepository;
     preferences: PreferencesRepository;
   } & Pick<RepositoryDependencies, 'now'>
 ): ExportRepository {
@@ -22,10 +24,19 @@ export function createExportRepository(
 
   return {
     async buildBackupPayload(): Promise<ExportPayload> {
-      const [categories, types, items, preferences] = await Promise.all([
+      const [
+        categories,
+        types,
+        items,
+        collections,
+        collectionItems,
+        preferences,
+      ] = await Promise.all([
         deps.categories.list(),
         deps.types.list(),
         deps.items.query(),
+        deps.collections.list(),
+        deps.collections.listAllMemberships(),
         deps.preferences.getAll(),
       ]);
 
@@ -45,6 +56,8 @@ export function createExportRepository(
           createdAt: item.createdAt,
           updatedAt: item.updatedAt,
         })),
+        collections,
+        collectionItems,
         preferences,
       };
     },

@@ -411,20 +411,38 @@ export function createItemRepository(
 
       const whereClauses: string[] = [];
       const bindParams: SqlBindValue[] = [];
-      let ftsJoin = '';
+      const joinClauses: string[] = [];
+
+      const scopedCollectionId = params.collectionId?.trim() ?? '';
+      const isCollectionScoped = scopedCollectionId.length > 0;
+
+      if (isCollectionScoped) {
+        joinClauses.push(
+          'INNER JOIN collection_items ci ON ci.item_id = i.id'
+        );
+        whereClauses.push('ci.collection_id = ?');
+        bindParams.push(scopedCollectionId);
+      }
 
       if (ftsQuery !== null) {
-        ftsJoin = 'INNER JOIN items_fts ON items_fts.item_id = i.id';
+        joinClauses.push(
+          'INNER JOIN items_fts ON items_fts.item_id = i.id'
+        );
         whereClauses.push('items_fts MATCH ?');
         bindParams.push(ftsQuery);
       }
 
-      const effectiveCategoryIds = resolveEffectiveCategoryIds(
-        params.sidebarCategoryId,
-        filters.categoryIds
-      );
+      const effectiveCategoryIds = isCollectionScoped
+        ? filters.categoryIds.length > 0
+          ? [...new Set(filters.categoryIds)]
+          : null
+        : resolveEffectiveCategoryIds(
+            params.sidebarCategoryId,
+            filters.categoryIds
+          );
       if (effectiveCategoryIds !== null) {
         const shouldIncludeOthersSubcategories =
+          !isCollectionScoped &&
           params.includeSubcategories === true &&
           filters.categoryIds.length === 0 &&
           params.sidebarCategoryId === OTHERS_CATEGORY_ID;
@@ -469,19 +487,27 @@ export function createItemRepository(
         bindParams.push(localDayEndToUtcIso(filters.dateTo));
       }
 
+      const joinsSql = joinClauses.join('\n         ');
       const whereSql =
         whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
 
       const rows = await executor.getAll<ItemJoinedRow>(
         `SELECT
-           i.*,
+           i.id,
+           i.name,
+           i.type_id,
+           i.category_id,
+           i.description,
+           i.url,
+           i.created_at,
+           i.updated_at,
            t.name AS type_name,
            c.name AS category_name,
            c.parent_id AS category_parent_id
          FROM items i
          INNER JOIN types t ON t.id = i.type_id
          INNER JOIN categories c ON c.id = i.category_id
-         ${ftsJoin}
+         ${joinsSql}
          ${whereSql}
          ORDER BY ${orderByClause(filters.sort)};`,
         bindParams

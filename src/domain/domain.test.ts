@@ -184,11 +184,51 @@ describe('filter helpers & libraryStore', () => {
     store.getState().bumpDataVersion();
     assert.equal(store.getState().dataVersion, initialVersion + 1);
   });
+
+  it('isolates collection filters and prunes deleted category/type/keyword IDs', () => {
+    const store = useLibraryStore;
+    store.getState().clearFilters();
+    store.getState().applyCollectionFilters('col_1', {
+      ...createEmptyFilters(),
+      categoryIds: ['cat_tech', 'cat_ideas'],
+      typeIds: ['type_article'],
+      keywordIds: ['kw_1'],
+      sort: 'alphabetical',
+    });
+
+    // Global Home filters remain untouched
+    assert.deepEqual(store.getState().filters.categoryIds, []);
+
+    store.getState().pruneFilterEntityId('category', 'cat_tech');
+    store.getState().pruneFilterEntityId('type', 'type_article');
+    store.getState().pruneFilterEntityId('keyword', 'kw_1');
+
+    const col1 = store.getState().collectionFiltersById.col_1;
+    assert.deepEqual(col1.categoryIds, ['cat_ideas']);
+    assert.deepEqual(col1.typeIds, []);
+    assert.deepEqual(col1.keywordIds, []);
+    assert.equal(col1.sort, 'alphabetical');
+
+    store.getState().removeCollectionFilter('col_1', 'sort');
+    assert.equal(
+      store.getState().collectionFiltersById.col_1.sort,
+      'newest'
+    );
+
+    store.getState().clearCollectionFilters('col_1');
+    assert.deepEqual(
+      store.getState().collectionFiltersById.col_1.categoryIds,
+      []
+    );
+
+    store.getState().deleteCollectionFilters('col_1');
+    assert.equal('col_1' in store.getState().collectionFiltersById, false);
+  });
 });
 
 describe('export helpers', () => {
   const samplePayload = {
-    schemaVersion: 1 as const,
+    schemaVersion: 2 as const,
     exportedAt: '2026-12-29T10:00:00.000Z',
     categories: [
       {
@@ -264,6 +304,24 @@ describe('export helpers', () => {
         updatedAt: '2026-12-29T09:10:00.000Z',
       },
     ],
+    collections: [
+      {
+        id: 'col_1',
+        name: 'Weekend Watchlist',
+        normalizedName: 'weekend watchlist',
+        description: 'Movies to catch up on',
+        createdAt: '2026-12-29T09:00:00.000Z',
+        updatedAt: '2026-12-29T09:05:00.000Z',
+      },
+    ],
+    collectionItems: [
+      {
+        id: 'ci_1',
+        collectionId: 'col_1',
+        itemId: 'item_1',
+        addedAt: '2026-12-29T09:15:00.000Z',
+      },
+    ],
     preferences: { theme: 'dark', view_mode: 'list' },
   };
 
@@ -289,11 +347,11 @@ describe('export helpers', () => {
 
   it('serializes a versioned backup payload to valid formatted JSON', () => {
     const json = serializeBackupPayload(samplePayload);
-    assert.equal(json.includes('\n  "schemaVersion": 1'), true);
+    assert.equal(json.includes('\n  "schemaVersion": 2'), true);
     assert.deepEqual(JSON.parse(json), samplePayload);
     assert.equal(
       summarizeBackupCounts(samplePayload),
-      '2 items · 3 categories · 1 type'
+      '2 items · 3 categories · 1 type · 1 collection'
     );
   });
 

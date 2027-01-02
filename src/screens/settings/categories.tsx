@@ -293,6 +293,7 @@ export function ManageCategoriesScreen() {
       if (store.filters.categoryIds.includes(deleteTarget.id)) {
         store.removeFilter('category', deleteTarget.id);
       }
+      store.pruneFilterEntityId('category', deleteTarget.id);
       if (useLibraryStore.getState().selectedCategoryId === deleteTarget.id) {
         useLibraryStore.getState().setSelectedCategory(OTHERS_CATEGORY_ID);
       } else if (

@@ -2,7 +2,7 @@ import { OTHERS_CATEGORY_ID } from '@/domain/models';
 import type { DatabaseExecutor } from './executor';
 import { seedPredefinedData } from './seed';
 
-export const LATEST_SCHEMA_VERSION = 1;
+export const LATEST_SCHEMA_VERSION = 2;
 
 type Migration = {
   version: number;
@@ -92,6 +92,38 @@ const MIGRATIONS: readonly Migration[] = [
       `);
 
       await seedPredefinedData(tx);
+    },
+  },
+  {
+    version: 2,
+    async up(tx) {
+      await tx.exec(`
+        CREATE TABLE IF NOT EXISTS collections (
+          id TEXT PRIMARY KEY NOT NULL,
+          name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+          normalized_name TEXT NOT NULL UNIQUE CHECK (length(trim(normalized_name)) > 0),
+          description TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS collection_items (
+          id TEXT PRIMARY KEY NOT NULL,
+          collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+          item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+          added_at TEXT NOT NULL,
+          UNIQUE (collection_id, item_id)
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_collections_normalized_name_id
+          ON collections(normalized_name ASC, id ASC);
+
+        CREATE INDEX IF NOT EXISTS idx_collection_items_collection_added
+          ON collection_items(collection_id, added_at DESC, id ASC);
+
+        CREATE INDEX IF NOT EXISTS idx_collection_items_item_id
+          ON collection_items(item_id);
+      `);
     },
   },
 ];

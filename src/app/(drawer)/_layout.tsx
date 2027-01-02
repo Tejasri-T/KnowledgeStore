@@ -39,6 +39,13 @@ export default function DrawerLayout() {
         }}
       />
       <Drawer.Screen
+        name="collections"
+        options={{
+          title: 'Collections',
+          drawerLabel: 'Collections',
+        }}
+      />
+      <Drawer.Screen
         name="settings"
         options={{
           title: 'Settings',

@@ -105,6 +105,10 @@ export default function RootLayout() {
               options={{ title: 'Add Item' }}
             />
             <Stack.Screen
+              name="collection/[id]"
+              options={{ title: 'Collection' }}
+            />
+            <Stack.Screen
               name="filters"
               options={{ title: 'Filters' }}
             />

@@ -2,7 +2,7 @@ import { OTHERS_CATEGORY_ID } from '@/domain/models';
 import type { DatabaseExecutor } from './executor';
 import { seedPredefinedData } from './seed';
 
-export const LATEST_SCHEMA_VERSION = 3;
+export const LATEST_SCHEMA_VERSION = 4;
 
 type Migration = {
   version: number;
@@ -143,6 +143,36 @@ const MIGRATIONS: readonly Migration[] = [
 
         CREATE INDEX IF NOT EXISTS idx_item_images_item_order
           ON item_images(item_id, sort_order ASC, created_at ASC, id ASC);
+      `);
+    },
+  },
+  {
+    version: 4,
+    async up(tx) {
+      await tx.exec(`
+        CREATE TABLE IF NOT EXISTS item_embeddings (
+          item_id TEXT PRIMARY KEY NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+          model_key TEXT NOT NULL CHECK (length(trim(model_key)) > 0),
+          dimensions INTEGER NOT NULL CHECK (dimensions > 0),
+          content_hash TEXT NOT NULL CHECK (length(trim(content_hash)) > 0),
+          vector BLOB,
+          status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (status IN ('pending', 'ready', 'failed')),
+          retry_count INTEGER NOT NULL DEFAULT 0 CHECK (retry_count >= 0),
+          last_error TEXT,
+          next_retry_at TEXT,
+          updated_at TEXT NOT NULL,
+          CHECK (
+            (status = 'ready' AND vector IS NOT NULL AND length(vector) = dimensions * 4)
+            OR (status IN ('pending', 'failed') AND vector IS NULL)
+          )
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_item_embeddings_status_retry
+          ON item_embeddings(status, next_retry_at, updated_at ASC);
+
+        CREATE INDEX IF NOT EXISTS idx_item_embeddings_model_status
+          ON item_embeddings(model_key, status);
       `);
     },
   },

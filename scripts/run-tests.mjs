@@ -25,10 +25,35 @@ function resolveModuleFile(basePath) {
   throw new Error(`Cannot resolve module: ${basePath}`);
 }
 
+const secureStoreMemory = new Map();
+
 const mocks = {
   'expo-sqlite': {},
   'expo-crypto': {
     randomUUID: () => globalThis.crypto.randomUUID(),
+  },
+  'expo-secure-store': {
+    getItemAsync: async (key) => secureStoreMemory.get(key) ?? null,
+    setItemAsync: async (key, value) => {
+      secureStoreMemory.set(key, value);
+    },
+    deleteItemAsync: async (key) => {
+      secureStoreMemory.delete(key);
+    },
+  },
+  'expo-network': {
+    getNetworkStateAsync: async () => ({
+      isConnected: true,
+      isInternetReachable: true,
+    }),
+    addNetworkStateListener: () => ({ remove: () => {} }),
+  },
+  'react-native': {
+    Platform: { OS: 'ios' },
+    AppState: {
+      currentState: 'active',
+      addEventListener: () => ({ remove: () => {} }),
+    },
   },
 };
 
@@ -79,6 +104,7 @@ const testFiles = [
   'src/utils/utils.test.ts',
   'src/domain/domain.test.ts',
   'src/data/repositories/repositories.test.ts',
+  'src/data/repositories/vector-search.test.ts',
 ];
 
 for (const file of testFiles) {

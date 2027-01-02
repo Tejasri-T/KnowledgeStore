@@ -27,6 +27,10 @@ import {
   hasSearchText,
   matchesSymbolSearchTerms,
 } from '@/utils/fts';
+import {
+  computeEmbeddingContentHash,
+  prepareEmbeddingText,
+} from '@/utils/hash';
 import { createId } from '@/utils/id';
 import type { ItemRepository, RepositoryDependencies } from './types';
 
@@ -228,6 +232,137 @@ async function fetchItemDetailsById(
   return mapItemRow(row, keywordMap.get(id) ?? []);
 }
 
+async function invalidateItemEmbeddingIfChanged(
+  tx: DatabaseExecutor,
+  itemId: string,
+  name: string,
+  description: string | null,
+  keywordNames: readonly string[],
+  updatedAt: string
+): Promise<void> {
+  const existing = await tx.getFirst<{
+    model_key: string;
+    content_hash: string;
+    status: string;
+  }>(
+    'SELECT model_key, content_hash, status FROM item_embeddings WHERE item_id = ?;',
+    [itemId]
+  );
+
+  if (!existing) {
+    return;
+  }
+
+  const text = prepareEmbeddingText({
+    name,
+    description,
+    keywords: keywordNames,
+  });
+  const nextHash = computeEmbeddingContentHash(existing.model_key, text);
+
+  if (existing.content_hash === nextHash) {
+    return;
+  }
+
+  // Content changed: clear vector atomically so stale embeddings never match.
+  await tx.run(
+    `UPDATE item_embeddings
+     SET content_hash = ?,
+         vector = NULL,
+         status = 'pending',
+         retry_count = 0,
+         last_error = NULL,
+         next_retry_at = NULL,
+         updated_at = ?
+     WHERE item_id = ?;`,
+    [nextHash, updatedAt, itemId]
+  );
+}
+
+/**
+ * Builds structured SQL filter joins/predicates WITHOUT any FTS5 MATCH clause.
+ * Shared by Normal search and Vector Search candidate pre-filtering.
+ */
+function buildStructuredFilterSql(params: Omit<ItemQueryParams, 'search'>): {
+  joinClauses: string[];
+  whereClauses: string[];
+  bindParams: SqlBindValue[];
+  sort: SortOption;
+} {
+  const filters = params.filters ?? DEFAULT_ITEM_FILTERS;
+  const whereClauses: string[] = [];
+  const bindParams: SqlBindValue[] = [];
+  const joinClauses: string[] = [];
+
+  const scopedCollectionId = params.collectionId?.trim() ?? '';
+  const isCollectionScoped = scopedCollectionId.length > 0;
+
+  if (isCollectionScoped) {
+    joinClauses.push(
+      'INNER JOIN collection_items ci ON ci.item_id = i.id'
+    );
+    whereClauses.push('ci.collection_id = ?');
+    bindParams.push(scopedCollectionId);
+  }
+
+  const effectiveCategoryIds = isCollectionScoped
+    ? filters.categoryIds.length > 0
+      ? [...new Set(filters.categoryIds)]
+      : null
+    : resolveEffectiveCategoryIds(
+        params.sidebarCategoryId,
+        filters.categoryIds
+      );
+  if (effectiveCategoryIds !== null) {
+    const shouldIncludeOthersSubcategories =
+      !isCollectionScoped &&
+      params.includeSubcategories === true &&
+      filters.categoryIds.length === 0 &&
+      params.sidebarCategoryId === OTHERS_CATEGORY_ID;
+
+    if (shouldIncludeOthersSubcategories) {
+      whereClauses.push('(i.category_id = ? OR c.parent_id = ?)');
+      bindParams.push(OTHERS_CATEGORY_ID, OTHERS_CATEGORY_ID);
+    } else {
+      whereClauses.push(
+        `i.category_id IN (${placeholders(effectiveCategoryIds.length)})`
+      );
+      bindParams.push(...effectiveCategoryIds);
+    }
+  }
+
+  if (filters.typeIds.length > 0) {
+    const uniqueTypeIds = [...new Set(filters.typeIds)];
+    whereClauses.push(`i.type_id IN (${placeholders(uniqueTypeIds.length)})`);
+    bindParams.push(...uniqueTypeIds);
+  }
+
+  if (filters.keywordIds.length > 0) {
+    const uniqueKeywordIds = [...new Set(filters.keywordIds)];
+    whereClauses.push(
+      `EXISTS (
+         SELECT 1
+         FROM item_keywords ik
+         WHERE ik.item_id = i.id
+           AND ik.keyword_id IN (${placeholders(uniqueKeywordIds.length)})
+       )`
+    );
+    bindParams.push(...uniqueKeywordIds);
+  }
+
+  if (filters.dateFrom !== null) {
+    whereClauses.push('i.created_at >= ?');
+    bindParams.push(localDayStartToUtcIso(filters.dateFrom));
+  }
+
+  if (filters.dateTo !== null) {
+    whereClauses.push('i.created_at <= ?');
+    bindParams.push(localDayEndToUtcIso(filters.dateTo));
+  }
+
+  return { joinClauses, whereClauses, bindParams, sort: filters.sort };
+}
+
 export function createItemRepository(
   executor: DatabaseExecutor,
   deps: RepositoryDependencies = {}
@@ -238,6 +373,59 @@ export function createItemRepository(
   return {
     async getById(id) {
       return await fetchItemDetailsById(executor, id);
+    },
+
+    async getByIds(ids) {
+      if (ids.length === 0) {
+        return [];
+      }
+
+      const uniqueIds = [...new Set(ids)];
+      const rows: ItemJoinedRow[] = [];
+      const chunkSize = 400;
+
+      for (let start = 0; start < uniqueIds.length; start += chunkSize) {
+        const slice = uniqueIds.slice(start, start + chunkSize);
+        const batch = await executor.getAll<ItemJoinedRow>(
+          `SELECT
+             i.id,
+             i.name,
+             i.type_id,
+             i.category_id,
+             i.description,
+             i.url,
+             i.created_at,
+             i.updated_at,
+             t.name AS type_name,
+             c.name AS category_name,
+             c.parent_id AS category_parent_id
+           FROM items i
+           INNER JOIN types t ON t.id = i.type_id
+           INNER JOIN categories c ON c.id = i.category_id
+           WHERE i.id IN (${placeholders(slice.length)});`,
+          slice
+        );
+        rows.push(...batch);
+      }
+
+      const keywordMap = await fetchKeywordsByItemIds(
+        executor,
+        rows.map((row) => row.id)
+      );
+
+      const byId = new Map<string, ItemWithDetails>();
+      for (const row of rows) {
+        byId.set(row.id, mapItemRow(row, keywordMap.get(row.id) ?? []));
+      }
+
+      const ordered: ItemWithDetails[] = [];
+      for (const id of ids) {
+        const item = byId.get(id);
+        if (item) {
+          ordered.push(item);
+        }
+      }
+      return ordered;
     },
 
     async create(input) {
@@ -356,6 +544,14 @@ export function createItemRepository(
           );
           await pruneOrphanKeywords(tx);
           await syncItemFts(tx, id, data.name, data.description, keywordNames);
+          await invalidateItemEmbeddingIfChanged(
+            tx,
+            id,
+            data.name,
+            data.description,
+            keywordNames,
+            updatedAt
+          );
         });
       } catch (error) {
         if (error instanceof RepositoryError) {
@@ -409,20 +605,8 @@ export function createItemRepository(
         symbolTerms = extractSymbolSearchTerms(rawSearch);
       }
 
-      const whereClauses: string[] = [];
-      const bindParams: SqlBindValue[] = [];
-      const joinClauses: string[] = [];
-
-      const scopedCollectionId = params.collectionId?.trim() ?? '';
-      const isCollectionScoped = scopedCollectionId.length > 0;
-
-      if (isCollectionScoped) {
-        joinClauses.push(
-          'INNER JOIN collection_items ci ON ci.item_id = i.id'
-        );
-        whereClauses.push('ci.collection_id = ?');
-        bindParams.push(scopedCollectionId);
-      }
+      const structured = buildStructuredFilterSql(params);
+      const { joinClauses, whereClauses, bindParams } = structured;
 
       if (ftsQuery !== null) {
         joinClauses.push(
@@ -430,61 +614,6 @@ export function createItemRepository(
         );
         whereClauses.push('items_fts MATCH ?');
         bindParams.push(ftsQuery);
-      }
-
-      const effectiveCategoryIds = isCollectionScoped
-        ? filters.categoryIds.length > 0
-          ? [...new Set(filters.categoryIds)]
-          : null
-        : resolveEffectiveCategoryIds(
-            params.sidebarCategoryId,
-            filters.categoryIds
-          );
-      if (effectiveCategoryIds !== null) {
-        const shouldIncludeOthersSubcategories =
-          !isCollectionScoped &&
-          params.includeSubcategories === true &&
-          filters.categoryIds.length === 0 &&
-          params.sidebarCategoryId === OTHERS_CATEGORY_ID;
-
-        if (shouldIncludeOthersSubcategories) {
-          whereClauses.push('(i.category_id = ? OR c.parent_id = ?)');
-          bindParams.push(OTHERS_CATEGORY_ID, OTHERS_CATEGORY_ID);
-        } else {
-          whereClauses.push(
-            `i.category_id IN (${placeholders(effectiveCategoryIds.length)})`
-          );
-          bindParams.push(...effectiveCategoryIds);
-        }
-      }
-
-      if (filters.typeIds.length > 0) {
-        const uniqueTypeIds = [...new Set(filters.typeIds)];
-        whereClauses.push(`i.type_id IN (${placeholders(uniqueTypeIds.length)})`);
-        bindParams.push(...uniqueTypeIds);
-      }
-
-      if (filters.keywordIds.length > 0) {
-        const uniqueKeywordIds = [...new Set(filters.keywordIds)];
-        whereClauses.push(
-          `EXISTS (
-             SELECT 1
-             FROM item_keywords ik
-             WHERE ik.item_id = i.id
-               AND ik.keyword_id IN (${placeholders(uniqueKeywordIds.length)})
-           )`
-        );
-        bindParams.push(...uniqueKeywordIds);
-      }
-
-      if (filters.dateFrom !== null) {
-        whereClauses.push('i.created_at >= ?');
-        bindParams.push(localDayStartToUtcIso(filters.dateFrom));
-      }
-
-      if (filters.dateTo !== null) {
-        whereClauses.push('i.created_at <= ?');
-        bindParams.push(localDayEndToUtcIso(filters.dateTo));
       }
 
       const joinsSql = joinClauses.join('\n         ');
@@ -509,7 +638,7 @@ export function createItemRepository(
          INNER JOIN categories c ON c.id = i.category_id
          ${joinsSql}
          ${whereSql}
-         ORDER BY ${orderByClause(filters.sort)};`,
+         ORDER BY ${orderByClause(structured.sort)};`,
         bindParams
       );
 
@@ -533,6 +662,32 @@ export function createItemRepository(
           ...item.keywords.map((keyword) => keyword.name),
         ])
       );
+    },
+
+    async queryCandidateIds(params: Omit<ItemQueryParams, 'search'> = {}) {
+      const filters = params.filters ?? DEFAULT_ITEM_FILTERS;
+      const rangeValidation = validateItemFilters(filters);
+      if (!rangeValidation.valid) {
+        throw new RepositoryError('VALIDATION', rangeValidation.error);
+      }
+
+      const { joinClauses, whereClauses, bindParams } =
+        buildStructuredFilterSql(params);
+
+      const joinsSql = joinClauses.join('\n         ');
+      const whereSql =
+        whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
+
+      const rows = await executor.getAll<{ id: string }>(
+        `SELECT i.id
+         FROM items i
+         INNER JOIN categories c ON c.id = i.category_id
+         ${joinsSql}
+         ${whereSql};`,
+        bindParams
+      );
+
+      return rows.map((row) => row.id);
     },
 
     async listKeywords() {

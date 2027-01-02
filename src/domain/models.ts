@@ -85,7 +85,17 @@ export type ItemWithDetails = Item & {
   keywords: Keyword[];
 };
 
-export type PreferenceKey = 'theme' | 'view_mode';
+export type PreferenceKey =
+  | 'theme'
+  | 'view_mode'
+  | 'vector_search_enabled'
+  | 'vector_search_consent_accepted'
+  | 'search_mode'
+  | 'embedding_provider'
+  | 'embedding_model_id'
+  | 'embedding_dimensions'
+  | 'embedding_custom_base_url'
+  | 'embedding_custom_threshold_preset';
 
 export type PreferenceRecord = {
   key: PreferenceKey | (string & {});

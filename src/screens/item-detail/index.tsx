@@ -31,6 +31,7 @@ import {
 import type { ItemImage, ItemWithDetails } from '@/domain/models';
 import { useTheme } from '@/hooks/use-theme';
 import { useToast } from '@/hooks/use-toast';
+import { notifyItemDeleted } from '@/services/embedding';
 import { useLibraryStore } from '@/store/library-store';
 import { formatDisplayDateTime } from '@/utils/date';
 import {
@@ -345,6 +346,7 @@ export function ItemDetailScreen({ itemId }: ItemDetailScreenProps) {
       const deleted = await getRepositories().items.delete(item.id);
       if (deleted) {
         deleteItemImagesDirectory(item.id);
+        notifyItemDeleted(item.id);
       }
       isDeletedRef.current = true;
       setDeleteDialogVisible(false);

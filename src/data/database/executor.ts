@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-export type SqlBindValue = string | number | null | boolean;
+export type SqlBindValue = string | number | null | boolean | Uint8Array;
 export type SqlBindParams = SqlBindValue[] | Record<string, SqlBindValue>;
 
 export type SqlRunResult = {

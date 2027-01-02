@@ -30,6 +30,7 @@ import type { ItemWithDetails } from '@/domain/models';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useTheme } from '@/hooks/use-theme';
 import { useToast } from '@/hooks/use-toast';
+import { useVectorSearch } from '@/hooks/use-vector-search';
 import {
   ActiveFiltersBar,
   buildActiveFilterChips,
@@ -37,6 +38,7 @@ import {
 } from '@/screens/home/active-filters-bar';
 import { ItemCard } from '@/screens/home/item-card';
 import { SearchBar } from '@/screens/home/search-bar';
+import { VectorErrorBanner } from '@/screens/home/vector-error-banner';
 import { ClassificationFormDialog } from '@/screens/settings/classification-form-dialog';
 import {
   useLibraryStore,
@@ -93,8 +95,26 @@ export function CollectionDetailScreen({
 
   const [searchText, setSearchText] = useState('');
   const debouncedSearch = useDebouncedValue(searchText, 220);
-  const effectiveSearch = hasSearchText(searchText) ? debouncedSearch : '';
-  const isSearchActive = hasSearchText(effectiveSearch);
+
+  const vectorFilterParams = useMemo(
+    () => ({
+      collectionId,
+      filters: collectionFilters,
+    }),
+    [collectionId, collectionFilters]
+  );
+
+  const vectorSearch = useVectorSearch({
+    searchText,
+    filterParams: vectorFilterParams,
+    dataVersion,
+  });
+
+  const isVectorMode = vectorSearch.activeMode === 'vector';
+  const isVectorResultsActive = isVectorMode && vectorSearch.hasSubmitted;
+  const effectiveSearch =
+    !isVectorMode && hasSearchText(searchText) ? debouncedSearch : '';
+  const isSearchActive = hasSearchText(effectiveSearch) || isVectorResultsActive;
 
   const [collection, setCollection] = useState<CollectionWithCount | null>(
     null
@@ -413,12 +433,14 @@ export function CollectionDetailScreen({
 
   const handleClearSearch = useCallback(() => {
     setSearchText('');
-  }, []);
+    vectorSearch.clearVectorState();
+  }, [vectorSearch]);
 
   const handleClearSearchAndFilters = useCallback(() => {
     setSearchText('');
+    vectorSearch.clearVectorState();
     clearCollectionFilters(collectionId);
-  }, [collectionId, clearCollectionFilters]);
+  }, [vectorSearch, collectionId, clearCollectionFilters]);
 
   const renderItem = useCallback(
     ({ item }: { item: ItemWithDetails }) => (
@@ -489,17 +511,30 @@ export function CollectionDetailScreen({
     );
   }
 
+  const displayedItems = isVectorResultsActive
+    ? vectorSearch.vectorItems
+    : items;
+  const activeQueryDisplay = isVectorResultsActive
+    ? vectorSearch.submittedQuery
+    : effectiveSearch.trim();
+
   const isNarrowedBySearchOrFilters = isSearchActive || filtersActive;
-  const emptyTitle = isNarrowedBySearchOrFilters
-    ? 'No matching items'
-    : 'This collection is empty';
-  const emptyDescription = isNarrowedBySearchOrFilters
-    ? isSearchActive && filtersActive
-      ? `No items in "${collection.name}" match "${effectiveSearch.trim()}" with the applied filters.`
-      : isSearchActive
-        ? `No items in "${collection.name}" match "${effectiveSearch.trim()}".`
-        : `No items in "${collection.name}" match the currently applied filters.`
-    : 'Add existing items from your library to start organizing this collection.';
+  const emptyTitle = isVectorResultsActive && vectorSearch.indexedCount === 0
+    ? 'No items indexed yet'
+    : isNarrowedBySearchOrFilters
+      ? 'No matching items'
+      : 'This collection is empty';
+  const emptyDescription = isVectorResultsActive && vectorSearch.indexedCount === 0
+    ? 'Enable and sync Vector Search in Settings to index your saved items.'
+    : isNarrowedBySearchOrFilters
+      ? isSearchActive && filtersActive
+        ? `No items in "${collection.name}" match "${activeQueryDisplay}" with the applied filters.`
+        : isVectorResultsActive
+          ? `No conceptually similar items in "${collection.name}" matched "${activeQueryDisplay}".`
+          : isSearchActive
+            ? `No items in "${collection.name}" match "${activeQueryDisplay}".`
+            : `No items in "${collection.name}" match the currently applied filters.`
+      : 'Add existing items from your library to start organizing this collection.';
   const emptyActionLabel = isSearchActive && filtersActive
     ? 'Clear search & filters'
     : isSearchActive
@@ -570,8 +605,25 @@ export function CollectionDetailScreen({
         value={searchText}
         onChangeText={setSearchText}
         onClear={handleClearSearch}
-        placeholder="Search items in this collection..."
+        placeholder={
+          isVectorMode
+            ? 'Describe items in this collection...'
+            : 'Search items in this collection...'
+        }
+        searchMode={vectorSearch.activeMode}
+        onToggleVectorMode={vectorSearch.toggleVectorMode}
+        setupMessage={vectorSearch.setupMessage}
+        onSubmitSearch={() => void vectorSearch.submitVectorSearch()}
+        isVectorLoading={vectorSearch.isVectorLoading}
+        showSubmitHint={vectorSearch.isUnsubmitted}
       />
+
+      {isVectorMode && vectorSearch.vectorError ? (
+        <VectorErrorBanner
+          message={vectorSearch.vectorError}
+          onSwitchToNormal={vectorSearch.switchToNormalMode}
+        />
+      ) : null}
 
       {filtersActive ? (
         <ActiveFiltersBar
@@ -583,7 +635,7 @@ export function CollectionDetailScreen({
 
       <FlatList
         key={viewMode}
-        data={items}
+        data={displayedItems}
         renderItem={renderItem}
         keyExtractor={keyExtractor}
         numColumns={isGrid ? 2 : 1}
@@ -594,7 +646,7 @@ export function CollectionDetailScreen({
         removeClippedSubviews={Platform.OS === 'android'}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
-          items.length === 0 ? styles.emptyListContent : undefined,
+          displayedItems.length === 0 ? styles.emptyListContent : undefined,
           {
             paddingHorizontal: horizontalPadding,
             paddingTop: spacing.md,
@@ -602,7 +654,7 @@ export function CollectionDetailScreen({
           },
         ]}
         ListHeaderComponent={
-          items.length > 0 ? (
+          displayedItems.length > 0 ? (
             <View
               style={[
                 styles.countRow,
@@ -610,9 +662,16 @@ export function CollectionDetailScreen({
               ]}
             >
               <AppText variant="caption" color="textMuted">
-                {items.length === 1 ? '1 item' : `${items.length} items`}
+                {displayedItems.length === 1
+                  ? '1 item'
+                  : `${displayedItems.length} items`}
               </AppText>
-              {isRefreshing ? (
+              {isVectorResultsActive ? (
+                <AppText variant="micro" color="accentText">
+                  By similarity
+                </AppText>
+              ) : null}
+              {isRefreshing || vectorSearch.isVectorLoading ? (
                 <ActivityIndicator size="small" color={colors.accent} />
               ) : null}
             </View>

@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, it } from 'node:test';
 
 import type { DatabaseExecutor, SqlBindParams, SqlBindValue } from '@/data/database/executor';
-import { runMigrations } from '@/data/database/migrations';
+import { LATEST_SCHEMA_VERSION, runMigrations } from '@/data/database/migrations';
 import { createRepositories, type Repositories } from '@/data/repositories';
 import { createEmptyFilters } from '@/domain/filters';
 import { OTHERS_CATEGORY_ID, OTHER_TYPE_ID } from '@/domain/models';
@@ -521,7 +521,7 @@ describe('SQLite repositories integration', () => {
     `);
 
     const migratedVersion = await runMigrations(v1Exec);
-    assert.equal(migratedVersion, 3);
+    assert.equal(migratedVersion, LATEST_SCHEMA_VERSION);
     const v2Repos = createRepositories(v1Exec, {
       generateId: nextId,
       now: nextTime,

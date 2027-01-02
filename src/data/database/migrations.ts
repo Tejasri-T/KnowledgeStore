@@ -2,7 +2,7 @@ import { OTHERS_CATEGORY_ID } from '@/domain/models';
 import type { DatabaseExecutor } from './executor';
 import { seedPredefinedData } from './seed';
 
-export const LATEST_SCHEMA_VERSION = 2;
+export const LATEST_SCHEMA_VERSION = 3;
 
 type Migration = {
   version: number;
@@ -123,6 +123,26 @@ const MIGRATIONS: readonly Migration[] = [
 
         CREATE INDEX IF NOT EXISTS idx_collection_items_item_id
           ON collection_items(item_id);
+      `);
+    },
+  },
+  {
+    version: 3,
+    async up(tx) {
+      await tx.exec(`
+        CREATE TABLE IF NOT EXISTS item_images (
+          id TEXT PRIMARY KEY NOT NULL,
+          item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+          file_path TEXT NOT NULL CHECK (length(trim(file_path)) > 0),
+          mime_type TEXT,
+          width INTEGER,
+          height INTEGER,
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_item_images_item_order
+          ON item_images(item_id, sort_order ASC, created_at ASC, id ASC);
       `);
     },
   },

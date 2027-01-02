@@ -3,6 +3,7 @@ import type {
   Category,
   Collection,
   CollectionItem,
+  ItemImage,
   ItemType,
   ItemWithDetails,
   Keyword,
@@ -60,6 +61,14 @@ export type AddCollectionItemResult = {
 
 export type AddCollectionItemsResult = {
   addedCount: number;
+};
+
+export type CreateItemImageInput = {
+  id?: string;
+  filePath: string;
+  mimeType?: string | null;
+  width?: number | null;
+  height?: number | null;
 };
 
 export type CreateCategoryInput = {
@@ -136,6 +145,15 @@ export interface ItemRepository {
   countAll(): Promise<number>;
 }
 
+export interface ItemImageRepository {
+  listForItem(itemId: string): Promise<ItemImage[]>;
+  addMany(
+    itemId: string,
+    images: readonly CreateItemImageInput[]
+  ): Promise<ItemImage[]>;
+  delete(id: string): Promise<ItemImage | null>;
+}
+
 export interface CollectionRepository {
   list(): Promise<Collection[]>;
   listWithCounts(): Promise<CollectionWithCount[]>;
@@ -177,6 +195,7 @@ export type Repositories = {
   categories: CategoryRepository;
   types: TypeRepository;
   items: ItemRepository;
+  itemImages: ItemImageRepository;
   collections: CollectionRepository;
   preferences: PreferencesRepository;
   exportData: ExportRepository;

@@ -2,6 +2,7 @@ import { getDatabaseExecutor } from '@/data/database/client';
 import type { DatabaseExecutor } from '@/data/database/executor';
 import { createCategoryRepository } from './category-repository';
 import { createCollectionRepository } from './collection-repository';
+import { createEmbeddingRepository } from './embedding-repository';
 import { createExportRepository } from './export-repository';
 import { createItemImageRepository } from './item-image-repository';
 import { createItemRepository } from './item-repository';
@@ -18,6 +19,7 @@ export function createRepositories(
   const items = createItemRepository(executor, deps);
   const itemImages = createItemImageRepository(executor, deps);
   const collections = createCollectionRepository(executor, deps);
+  const embeddings = createEmbeddingRepository(executor, deps);
   const preferences = createPreferencesRepository(executor);
   const exportData = createExportRepository({
     categories,
@@ -34,6 +36,7 @@ export function createRepositories(
     items,
     itemImages,
     collections,
+    embeddings,
     preferences,
     exportData,
   };
@@ -56,9 +59,11 @@ export function getRepositories(): Repositories {
 
 export * from './category-repository';
 export * from './collection-repository';
+export * from './embedding-repository';
 export * from './export-repository';
 export * from './item-image-repository';
 export * from './item-repository';
 export * from './preferences-repository';
 export * from './type-repository';
 export * from './types';
+export * from './vector-index';

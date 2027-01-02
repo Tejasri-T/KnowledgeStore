@@ -11,6 +11,70 @@ import type {
 } from '@/domain/models';
 import type { ItemInputDraft } from '@/domain/validation';
 import type { ThemePreference } from '@/store/preferences-store';
+import type { CustomThresholdPreset } from '@/utils/vector';
+
+export type SearchMode = 'normal' | 'vector';
+export type EmbeddingProviderId = 'gemini' | 'openai' | 'custom';
+export type EmbeddingStatus = 'pending' | 'ready' | 'failed';
+
+export type EmbeddingProviderConfig = {
+  provider: EmbeddingProviderId;
+  modelId: string;
+  /** Output dimensions, or `null` for Custom endpoints using model default (`auto`). */
+  dimensions: number | null;
+  customBaseUrl: string;
+  customThresholdPreset: CustomThresholdPreset;
+};
+
+export type VectorSearchPreferences = {
+  enabled: boolean;
+  consentAccepted: boolean;
+  searchMode: SearchMode;
+  providerConfig: EmbeddingProviderConfig;
+};
+
+export type EmbeddingRecord = {
+  itemId: string;
+  modelKey: string;
+  dimensions: number;
+  contentHash: string;
+  vector: Uint8Array | null;
+  status: EmbeddingStatus;
+  retryCount: number;
+  lastError: string | null;
+  nextRetryAt: string | null;
+  updatedAt: string;
+};
+
+export type EmbeddingCandidateItem = {
+  id: string;
+  name: string;
+  description: string | null;
+  keywords: string[];
+  existingStatus: EmbeddingStatus | null;
+  existingModelKey: string | null;
+  existingContentHash: string | null;
+  retryCount: number;
+  nextRetryAt: string | null;
+};
+
+export type EmbeddingStatusCounts = {
+  totalItems: number;
+  indexedActive: number;
+  pendingActive: number;
+  failedActive: number;
+  unindexed: number;
+  contentChanged: number;
+  modelChanged: number;
+  estimatedDeltaTokens: number;
+};
+
+export type ReadyVectorRow = {
+  itemId: string;
+  modelKey: string;
+  dimensions: number;
+  vector: Uint8Array;
+};
 
 /**
  * Versioned JSON backup schema (export-only; JSON import/restore is deferred).
@@ -137,12 +201,85 @@ export interface TypeRepository {
 
 export interface ItemRepository {
   getById(id: string): Promise<ItemWithDetails | null>;
+  getByIds(ids: readonly string[]): Promise<ItemWithDetails[]>;
   create(input: ItemInputDraft): Promise<ItemWithDetails>;
   update(id: string, input: ItemInputDraft): Promise<ItemWithDetails>;
   delete(id: string): Promise<boolean>;
   query(params?: ItemQueryParams): Promise<ItemWithDetails[]>;
+  /** Strictly structured filters (no FTS5 MATCH) for Vector Search candidate pre-filtering. */
+  queryCandidateIds(params?: Omit<ItemQueryParams, 'search'>): Promise<string[]>;
   listKeywords(): Promise<Keyword[]>;
   countAll(): Promise<number>;
+}
+
+export interface EmbeddingRepository {
+  getByItemId(itemId: string): Promise<EmbeddingRecord | null>;
+  markPending(params: {
+    itemId: string;
+    modelKey: string;
+    dimensions: number;
+    contentHash: string;
+  }): Promise<void>;
+  saveReadyVector(params: {
+    itemId: string;
+    modelKey: string;
+    dimensions: number;
+    contentHash: string;
+    vector: Uint8Array;
+  }): Promise<void>;
+  markRetryableFailure(params: {
+    itemId: string;
+    modelKey: string;
+    dimensions: number;
+    contentHash: string;
+    retryCount: number;
+    lastError: string;
+    nextRetryAt: string;
+  }): Promise<void>;
+  markFailed(params: {
+    itemId: string;
+    modelKey: string;
+    dimensions: number;
+    contentHash: string;
+    retryCount: number;
+    lastError: string;
+  }): Promise<void>;
+  /**
+   * Lists items eligible for embedding (unindexed, model-changed, content-changed,
+   * pending, or retry-eligible) using the active `modelKey`.
+   */
+  listEligibleCandidates(params: {
+    modelKey: string;
+    nowIso: string;
+    limit: number;
+  }): Promise<EmbeddingCandidateItem[]>;
+  /**
+   * Computes delta counts comparing all items against the active `modelKey`.
+   */
+  getDeltaBreakdown(modelKey: string): Promise<EmbeddingStatusCounts>;
+  /**
+   * Strictly loads `status = 'ready'` rows matching the active `(modelKey, dimensions)`.
+   */
+  listReadyVectorsPage(params: {
+    modelKey: string;
+    dimensions: number;
+    limit: number;
+    offset: number;
+  }): Promise<ReadyVectorRow[]>;
+  /**
+   * Returns a single item's canonical embedding input fields for race-condition re-checks.
+   */
+  getItemEmbeddingFields(
+    itemId: string
+  ): Promise<{ name: string; description: string | null; keywords: string[] } | null>;
+  /**
+   * Resets all failed rows (matching or non-matching) back to pending so the user can retry.
+   */
+  retryFailed(modelKey?: string): Promise<number>;
+  /**
+   * Deletes all rows in `item_embeddings` (used for Delete all local embeddings / Rebuild).
+   */
+  deleteAll(): Promise<number>;
 }
 
 export interface ItemImageRepository {
@@ -185,6 +322,12 @@ export interface PreferencesRepository {
   setThemePreference(value: ThemePreference): Promise<void>;
   getViewMode(): Promise<ViewMode>;
   setViewMode(value: ViewMode): Promise<void>;
+  getVectorSearchPreferences(): Promise<VectorSearchPreferences>;
+  setVectorSearchPreferences(
+    patch: Partial<Omit<VectorSearchPreferences, 'providerConfig'>> & {
+      providerConfig?: Partial<EmbeddingProviderConfig>;
+    }
+  ): Promise<void>;
 }
 
 export interface ExportRepository {
@@ -197,6 +340,7 @@ export type Repositories = {
   items: ItemRepository;
   itemImages: ItemImageRepository;
   collections: CollectionRepository;
+  embeddings: EmbeddingRepository;
   preferences: PreferencesRepository;
   exportData: ExportRepository;
 };

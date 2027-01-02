@@ -9,6 +9,10 @@ import { ErrorState, ToastHost } from '@/components';
 import { initializeDatabase } from '@/data/database';
 import { getRepositories } from '@/data/repositories';
 import { useTheme } from '@/hooks/use-theme';
+import {
+  hydrateVectorSearch,
+  startEmbeddingLifecycle,
+} from '@/services/embedding';
 import { useLibraryStore } from '@/store/library-store';
 import { usePreferencesStore } from '@/store/preferences-store';
 
@@ -47,6 +51,9 @@ export default function RootLayout() {
         if (!cancelled) {
           usePreferencesStore.getState().markHydrated(savedTheme);
           useLibraryStore.getState().setViewMode(savedViewMode);
+          await hydrateVectorSearch().catch(() => {
+            // Vector search hydration failure must never block core offline library startup.
+          });
           setDbState({ status: 'ready' });
         }
       })
@@ -68,6 +75,13 @@ export default function RootLayout() {
     if (dbState.status !== 'initializing') {
       SplashScreen.hideAsync();
     }
+  }, [dbState.status]);
+
+  useEffect(() => {
+    if (dbState.status !== 'ready') {
+      return;
+    }
+    return startEmbeddingLifecycle();
   }, [dbState.status]);
 
   const handleRetry = () => {

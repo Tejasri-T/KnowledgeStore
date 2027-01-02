@@ -29,6 +29,7 @@ import {
 import { RepositoryError, validateItemInput } from '@/domain/validation';
 import { useTheme } from '@/hooks/use-theme';
 import { useToast } from '@/hooks/use-toast';
+import { notifyItemMutated } from '@/services/embedding';
 import { useLibraryStore } from '@/store/library-store';
 import { KeywordInput, mergeKeywordText } from './keyword-input';
 import { SelectorSheet, type SelectorOption } from './selector-sheet';
@@ -435,6 +436,7 @@ export function ItemFormScreen({ itemId }: ItemFormScreenProps) {
       }
 
       bumpDataVersion();
+      notifyItemMutated();
       navigateBackSafely();
     } catch (error: unknown) {
       if (createdClassification) {

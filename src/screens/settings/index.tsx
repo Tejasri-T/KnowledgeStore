@@ -28,6 +28,7 @@ import {
   usePreferencesStore,
   type ThemePreference,
 } from '@/store/preferences-store';
+import { VectorSearchSettingsSection } from './vector-search-section';
 
 type SegmentOption<T extends string> = {
   value: T;
@@ -529,6 +530,8 @@ export function SettingsScreen() {
             </View>
           ) : null}
         </SettingsSectionCard>
+
+        <VectorSearchSettingsSection />
 
         <SettingsSectionCard title="Data Export & Backup">
           <View style={{ gap: spacing.xs }}>

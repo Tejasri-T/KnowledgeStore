@@ -19,6 +19,7 @@ import { OTHERS_CATEGORY_ID, type ItemWithDetails } from '@/domain/models';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useTheme } from '@/hooks/use-theme';
 import { useToast } from '@/hooks/use-toast';
+import { useVectorSearch } from '@/hooks/use-vector-search';
 import { useLibraryStore } from '@/store/library-store';
 import { hasSearchText } from '@/utils/fts';
 import {
@@ -29,6 +30,7 @@ import {
 import { HomeHeader } from './home-header';
 import { ItemCard } from './item-card';
 import { SearchBar } from './search-bar';
+import { VectorErrorBanner } from './vector-error-banner';
 
 type LoadStatus = 'loading' | 'ready' | 'error';
 
@@ -67,9 +69,33 @@ export function HomeScreen() {
 
   const [searchText, setSearchText] = useState('');
   const debouncedSearch = useDebouncedValue(searchText, 220);
-  // Clear results immediately when the search input is emptied.
-  const effectiveSearch = hasSearchText(searchText) ? debouncedSearch : '';
-  const isSearchActive = hasSearchText(effectiveSearch);
+
+  const hasCategoryFilterOverride = filters.categoryIds.length > 0;
+  const isOthersView =
+    !hasCategoryFilterOverride && selectedCategoryId === OTHERS_CATEGORY_ID;
+  const includeOthersSubcategories = isOthersView && othersScope === 'all';
+
+  const vectorFilterParams = useMemo(
+    () => ({
+      sidebarCategoryId: selectedCategoryId,
+      includeSubcategories: includeOthersSubcategories,
+      filters,
+    }),
+    [selectedCategoryId, includeOthersSubcategories, filters]
+  );
+
+  const vectorSearch = useVectorSearch({
+    searchText,
+    filterParams: vectorFilterParams,
+    dataVersion,
+  });
+
+  const isVectorMode = vectorSearch.activeMode === 'vector';
+  const isVectorResultsActive = isVectorMode && vectorSearch.hasSubmitted;
+  // Normal search keeps exact live 220 ms debounce; Vector mode never fires FTS5 while typing.
+  const effectiveSearch =
+    !isVectorMode && hasSearchText(searchText) ? debouncedSearch : '';
+  const isSearchActive = hasSearchText(effectiveSearch) || isVectorResultsActive;
 
   const [items, setItems] = useState<ItemWithDetails[]>([]);
   const [status, setStatus] = useState<LoadStatus>('loading');
@@ -87,10 +113,6 @@ export function HomeScreen() {
   const hasLoadedOnceRef = useRef(false);
 
   const filtersActive = useMemo(() => hasActiveFilters(filters), [filters]);
-  const hasCategoryFilterOverride = filters.categoryIds.length > 0;
-  const isOthersView =
-    !hasCategoryFilterOverride && selectedCategoryId === OTHERS_CATEGORY_ID;
-  const includeOthersSubcategories = isOthersView && othersScope === 'all';
   const isGrid = viewMode === 'grid';
 
   const horizontalPadding = spacing.lg;
@@ -227,12 +249,14 @@ export function HomeScreen() {
 
   const handleClearSearch = useCallback(() => {
     setSearchText('');
-  }, []);
+    vectorSearch.clearVectorState();
+  }, [vectorSearch]);
 
   const handleClearSearchAndFilters = useCallback(() => {
     setSearchText('');
+    vectorSearch.clearVectorState();
     clearFilters();
-  }, [clearFilters]);
+  }, [vectorSearch, clearFilters]);
 
   const handleOpenItem = useCallback((item: ItemWithDetails) => {
     router.push({ pathname: '/item/[id]', params: { id: item.id } });
@@ -273,27 +297,40 @@ export function HomeScreen() {
   const listBottomPadding =
     Math.max(insets.bottom, spacing.lg) + touchTarget.fab + spacing.xl;
 
+  const displayedItems = isVectorResultsActive
+    ? vectorSearch.vectorItems
+    : items;
+
   const isNarrowedBySearchOrFilters = isSearchActive || filtersActive;
+  const activeQueryDisplay = isVectorResultsActive
+    ? vectorSearch.submittedQuery
+    : effectiveSearch.trim();
 
-  const emptyTitle = isNarrowedBySearchOrFilters
-    ? 'No matching items'
-    : isOthersView && othersScope === 'direct'
-      ? 'No unnamed items in Others'
-      : selectedCategoryId
-        ? `No items in ${resolvedCategoryTitle ?? 'this category'}`
-        : 'No items yet';
+  const emptyTitle = isVectorResultsActive && vectorSearch.indexedCount === 0
+    ? 'No items indexed yet'
+    : isNarrowedBySearchOrFilters
+      ? 'No matching items'
+      : isOthersView && othersScope === 'direct'
+        ? 'No unnamed items in Others'
+        : selectedCategoryId
+          ? `No items in ${resolvedCategoryTitle ?? 'this category'}`
+          : 'No items yet';
 
-  const emptyDescription = isSearchActive && filtersActive
-    ? `No items match "${effectiveSearch.trim()}" with the applied filters.`
-    : isSearchActive
-      ? `No items match "${effectiveSearch.trim()}". Try another prefix or fewer words.`
-      : filtersActive
-        ? 'No items match the currently applied filters.'
-        : isOthersView && othersScope === 'direct'
-          ? 'Items saved under custom subcategories appear in the All tab.'
-          : selectedCategoryId
-            ? 'Save something to this category or switch back to All Items from the menu.'
-            : 'Save websites, videos, notes, and ideas to build your offline library.';
+  const emptyDescription = isVectorResultsActive && vectorSearch.indexedCount === 0
+    ? 'Enable and sync Vector Search in Settings to index your saved items.'
+    : isSearchActive && filtersActive
+      ? `No items match "${activeQueryDisplay}" with the applied filters.`
+      : isVectorResultsActive
+        ? `No conceptually similar items matched "${activeQueryDisplay}".`
+        : isSearchActive
+          ? `No items match "${activeQueryDisplay}". Try another prefix or fewer words.`
+          : filtersActive
+            ? 'No items match the currently applied filters.'
+            : isOthersView && othersScope === 'direct'
+              ? 'Items saved under custom subcategories appear in the All tab.'
+              : selectedCategoryId
+                ? 'Save something to this category or switch back to All Items from the menu.'
+                : 'Save websites, videos, notes, and ideas to build your offline library.';
 
   const emptyActionLabel = isSearchActive && filtersActive
     ? 'Clear search & filters'
@@ -326,7 +363,20 @@ export function HomeScreen() {
         value={searchText}
         onChangeText={setSearchText}
         onClear={handleClearSearch}
+        searchMode={vectorSearch.activeMode}
+        onToggleVectorMode={vectorSearch.toggleVectorMode}
+        setupMessage={vectorSearch.setupMessage}
+        onSubmitSearch={() => void vectorSearch.submitVectorSearch()}
+        isVectorLoading={vectorSearch.isVectorLoading}
+        showSubmitHint={vectorSearch.isUnsubmitted}
       />
+
+      {isVectorMode && vectorSearch.vectorError ? (
+        <VectorErrorBanner
+          message={vectorSearch.vectorError}
+          onSwitchToNormal={vectorSearch.switchToNormalMode}
+        />
+      ) : null}
 
       {isOthersView ? (
         <View
@@ -393,7 +443,7 @@ export function HomeScreen() {
       ) : (
         <FlatList
           key={viewMode}
-          data={items}
+          data={displayedItems}
           renderItem={renderItem}
           keyExtractor={keyExtractor}
           numColumns={isGrid ? 2 : 1}
@@ -404,7 +454,7 @@ export function HomeScreen() {
           removeClippedSubviews={Platform.OS === 'android'}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={[
-            items.length === 0 ? styles.emptyListContent : undefined,
+            displayedItems.length === 0 ? styles.emptyListContent : undefined,
             {
               paddingHorizontal: horizontalPadding,
               paddingTop: spacing.md,
@@ -412,7 +462,7 @@ export function HomeScreen() {
             },
           ]}
           ListHeaderComponent={
-            items.length > 0 ? (
+            displayedItems.length > 0 ? (
               <View
                 style={[
                   styles.countRow,
@@ -420,9 +470,16 @@ export function HomeScreen() {
                 ]}
               >
                 <AppText variant="caption" color="textMuted">
-                  {items.length === 1 ? '1 item' : `${items.length} items`}
+                  {displayedItems.length === 1
+                    ? '1 item'
+                    : `${displayedItems.length} items`}
                 </AppText>
-                {isRefreshing ? (
+                {isVectorResultsActive ? (
+                  <AppText variant="micro" color="accentText">
+                    By similarity
+                  </AppText>
+                ) : null}
+                {isRefreshing || vectorSearch.isVectorLoading ? (
                   <ActivityIndicator size="small" color={colors.accent} />
                 ) : null}
               </View>

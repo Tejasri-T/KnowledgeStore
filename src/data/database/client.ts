@@ -18,6 +18,11 @@ export type DatabaseDiagnostics = {
   itemCount: number;
   collectionCount: number;
   collectionItemCount: number;
+  embeddingCounts: {
+    ready: number;
+    pending: number;
+    failed: number;
+  };
 };
 
 let activeDatabase: SQLite.SQLiteDatabase | null = null;
@@ -111,6 +116,7 @@ export async function getDatabaseDiagnostics(): Promise<DatabaseDiagnostics> {
     itemRow,
     collectionRow,
     collectionItemRow,
+    embeddingRows,
   ] = await Promise.all([
       executor.getFirst<{ user_version: number }>('PRAGMA user_version;'),
       executor.getFirst<{ foreign_keys: number }>('PRAGMA foreign_keys;'),
@@ -132,7 +138,17 @@ export async function getDatabaseDiagnostics(): Promise<DatabaseDiagnostics> {
       executor.getFirst<{ count: number }>(
         'SELECT COUNT(*) AS count FROM collection_items;'
       ),
+      executor.getAll<{ status: string; count: number }>(
+        'SELECT status, COUNT(*) AS count FROM item_embeddings GROUP BY status;'
+      ),
     ]);
+
+  const embeddingCounts = { ready: 0, pending: 0, failed: 0 };
+  for (const row of embeddingRows) {
+    if (row.status === 'ready') embeddingCounts.ready = row.count;
+    else if (row.status === 'pending') embeddingCounts.pending = row.count;
+    else if (row.status === 'failed') embeddingCounts.failed = row.count;
+  }
 
   return {
     databaseName: DATABASE_NAME,
@@ -144,5 +160,6 @@ export async function getDatabaseDiagnostics(): Promise<DatabaseDiagnostics> {
     itemCount: itemRow?.count ?? 0,
     collectionCount: collectionRow?.count ?? 0,
     collectionItemCount: collectionItemRow?.count ?? 0,
+    embeddingCounts,
   };
 }

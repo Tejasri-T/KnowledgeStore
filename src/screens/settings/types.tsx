@@ -249,6 +249,7 @@ export function ManageTypesScreen() {
       if (store.filters.typeIds.includes(deleteTarget.id)) {
         store.removeFilter('type', deleteTarget.id);
       }
+      store.pruneFilterEntityId('type', deleteTarget.id);
 
       const movedNote =
         result.reassignedItemCount > 0

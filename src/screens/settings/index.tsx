@@ -50,6 +50,7 @@ type LibraryCounts = {
   items: number;
   categories: number;
   types: number;
+  collections: number;
 };
 
 function getErrorMessage(error: unknown, fallback: string): string {
@@ -279,15 +280,17 @@ export function SettingsScreen() {
   const loadCounts = useCallback(async () => {
     try {
       const repos = getRepositories();
-      const [itemCount, categories, types] = await Promise.all([
+      const [itemCount, categories, types, collections] = await Promise.all([
         repos.items.countAll(),
         repos.categories.list(),
         repos.types.list(),
+        repos.collections.list(),
       ]);
       setCounts({
         items: itemCount,
         categories: categories.length,
         types: types.length,
+        collections: collections.length,
       });
       setCountsError(null);
     } catch (error: unknown) {
@@ -536,7 +539,7 @@ export function SettingsScreen() {
               </AppText>
             ) : null}
             <AppText variant="caption" color="textMuted">
-              Export a versioned JSON backup (schema v1) for full data fidelity,
+              Export a versioned JSON backup (schema v2) for full data fidelity,
               or a formatted PDF / DOCX document grouped by category.
             </AppText>
           </View>
@@ -679,7 +682,7 @@ export function SettingsScreen() {
 
         <View style={styles.footer}>
           <AppText variant="micro" color="textMuted">
-            KnowledgeStore · Offline-first local library · Backup schema v1
+            KnowledgeStore · Offline-first local library · Backup schema v2
           </AppText>
         </View>
       </ScrollView>

@@ -47,6 +47,22 @@ export type Keyword = {
   normalizedName: string;
 };
 
+export type Collection = {
+  id: string;
+  name: string;
+  normalizedName: string;
+  description: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CollectionItem = {
+  id: string;
+  collectionId: string;
+  itemId: string;
+  addedAt: string;
+};
+
 export type ItemWithDetails = Item & {
   typeName: string;
   categoryName: string;

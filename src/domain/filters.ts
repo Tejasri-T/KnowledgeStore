@@ -15,6 +15,8 @@ export type ItemFilters = {
 
 export type ItemQueryParams = {
   search?: string;
+  /** When provided, restricts results to items belonging to this collection; category filters narrow within it. */
+  collectionId?: string | null;
   sidebarCategoryId?: string | null;
   /** When `true` and `sidebarCategoryId` is `cat_others` (with no filter override), includes custom subcategories nested under Others. */
   includeSubcategories?: boolean;

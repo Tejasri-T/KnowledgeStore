@@ -16,6 +16,8 @@ export type DatabaseDiagnostics = {
   categoryCount: number;
   typeCount: number;
   itemCount: number;
+  collectionCount: number;
+  collectionItemCount: number;
 };
 
 let activeDatabase: SQLite.SQLiteDatabase | null = null;
@@ -100,8 +102,16 @@ export async function closeDatabase(): Promise<void> {
 export async function getDatabaseDiagnostics(): Promise<DatabaseDiagnostics> {
   const executor = getDatabaseExecutor();
 
-  const [versionRow, fkRow, ftsRow, categoryRow, typeRow, itemRow] =
-    await Promise.all([
+  const [
+    versionRow,
+    fkRow,
+    ftsRow,
+    categoryRow,
+    typeRow,
+    itemRow,
+    collectionRow,
+    collectionItemRow,
+  ] = await Promise.all([
       executor.getFirst<{ user_version: number }>('PRAGMA user_version;'),
       executor.getFirst<{ foreign_keys: number }>('PRAGMA foreign_keys;'),
       executor.getFirst<{ name: string }>(
@@ -116,6 +126,12 @@ export async function getDatabaseDiagnostics(): Promise<DatabaseDiagnostics> {
       executor.getFirst<{ count: number }>(
         'SELECT COUNT(*) AS count FROM items;'
       ),
+      executor.getFirst<{ count: number }>(
+        'SELECT COUNT(*) AS count FROM collections;'
+      ),
+      executor.getFirst<{ count: number }>(
+        'SELECT COUNT(*) AS count FROM collection_items;'
+      ),
     ]);
 
   return {
@@ -126,5 +142,7 @@ export async function getDatabaseDiagnostics(): Promise<DatabaseDiagnostics> {
     categoryCount: categoryRow?.count ?? 0,
     typeCount: typeRow?.count ?? 0,
     itemCount: itemRow?.count ?? 0,
+    collectionCount: collectionRow?.count ?? 0,
+    collectionItemCount: collectionItemRow?.count ?? 0,
   };
 }

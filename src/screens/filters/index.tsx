@@ -213,24 +213,36 @@ function DateFieldButton({
   );
 }
 
+export type FiltersScreenProps = {
+  collectionId?: string;
+};
+
 /**
  * Dedicated Advanced Filters screen with draft state.
- * Selections are never applied to Home until the user taps Apply.
+ * Selections are never applied until the user taps Apply.
  */
-export function FiltersScreen() {
+export function FiltersScreen({ collectionId }: FiltersScreenProps = {}) {
   const { borderWidth, colors, isDark, radius, spacing } = useTheme();
   const insets = useSafeAreaInsets();
+  const isCollectionScoped = Boolean(collectionId);
 
   const selectedCategoryId = useLibraryStore(
     (state) => state.selectedCategoryId
   );
   const applyFilters = useLibraryStore((state) => state.applyFilters);
+  const applyCollectionFilters = useLibraryStore(
+    (state) => state.applyCollectionFilters
+  );
   const dataVersion = useLibraryStore((state) => state.dataVersion);
 
   // Local draft snapshot — navigating back discards unapplied changes.
-  const [draft, setDraft] = useState<ItemFilters>(() =>
-    cloneFilters(useLibraryStore.getState().filters)
-  );
+  const [draft, setDraft] = useState<ItemFilters>(() => {
+    const state = useLibraryStore.getState();
+    const source = collectionId
+      ? (state.collectionFiltersById[collectionId] ?? createEmptyFilters())
+      : state.filters;
+    return cloneFilters(source);
+  });
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [types, setTypes] = useState<ItemType[]>([]);
@@ -439,9 +451,13 @@ export function FiltersScreen() {
     if (!dateValidation.valid) {
       return;
     }
-    applyFilters(draft);
+    if (collectionId) {
+      applyCollectionFilters(collectionId, draft);
+    } else {
+      applyFilters(draft);
+    }
     router.back();
-  }, [applyFilters, dateValidation.valid, draft]);
+  }, [applyCollectionFilters, applyFilters, collectionId, dateValidation.valid, draft]);
 
   if (loadStatus === 'loading') {
     return (
@@ -529,9 +545,11 @@ export function FiltersScreen() {
         <FilterSection
           title="Categories"
           subtitle={
-            selectedCategoryId !== null
-              ? 'Selecting categories overrides your active sidebar category.'
-              : 'Select one or more categories.'
+            isCollectionScoped
+              ? 'Filter items within this collection by category.'
+              : selectedCategoryId !== null
+                ? 'Selecting categories overrides your active sidebar category.'
+                : 'Select one or more categories.'
           }
         >
           <View style={[styles.chipWrap, { gap: spacing.sm }]}>

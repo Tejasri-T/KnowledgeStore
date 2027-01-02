@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import {
   DrawerContentScrollView,
   useDrawerStatus,
@@ -19,7 +20,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from './app-text';
 import type { IoniconName } from './icon-button';
-import { getRepositories, type CategoryWithCount } from '@/data/repositories';
+import {
+  getRepositories,
+  type CategoryWithCount,
+  type CollectionWithCount,
+} from '@/data/repositories';
 import { OTHERS_CATEGORY_ID } from '@/domain/models';
 import { useTheme } from '@/hooks/use-theme';
 import { useLibraryStore } from '@/store/library-store';
@@ -133,10 +138,12 @@ function DrawerNavRow({
   );
 }
 
+const DRAWER_COLLECTIONS_LIMIT = 6;
+
 /**
  * Custom slide-in overlay drawer sidebar.
  * Displays All Items, Categories (with expandable/collapsible Others revealing custom subcategories),
- * and Settings. Collections is intentionally excluded from V1.
+ * Collections (overview row with optional collapsed-by-default capped sub-list), and Settings.
  */
 export function DrawerContent(props: DrawerContentComponentProps) {
   const { state, navigation } = props;
@@ -153,22 +160,27 @@ export function DrawerContent(props: DrawerContentComponentProps) {
   const dataVersion = useLibraryStore((store) => store.dataVersion);
 
   const [categories, setCategories] = useState<CategoryWithCount[]>([]);
+  const [collections, setCollections] = useState<CollectionWithCount[]>([]);
   const [totalItemCount, setTotalItemCount] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [othersExpanded, setOthersExpanded] = useState(false);
+  const [collectionsExpanded, setCollectionsExpanded] = useState(false);
 
   const activeRouteName = state.routes[state.index]?.name;
   const isHomeRoute = activeRouteName === 'index';
+  const isCollectionsRoute = activeRouteName === 'collections';
   const isSettingsRoute = activeRouteName === 'settings';
 
   const loadCategories = useCallback(async () => {
     try {
       const repos = getRepositories();
-      const [categoryRows, count] = await Promise.all([
+      const [categoryRows, collectionRows, count] = await Promise.all([
         repos.categories.listWithCounts(),
+        repos.collections.listWithCounts(),
         repos.items.countAll(),
       ]);
       setCategories(categoryRows);
+      setCollections(collectionRows);
       setTotalItemCount(count);
       setLoadError(null);
     } catch (error: unknown) {
@@ -229,11 +241,40 @@ export function DrawerContent(props: DrawerContentComponentProps) {
     transform: [{ rotate: `${chevronRotation.value}deg` }],
   }));
 
+  const collectionsChevronRotation = useSharedValue(collectionsExpanded ? 180 : 0);
+
+  useEffect(() => {
+    collectionsChevronRotation.value = withTiming(
+      collectionsExpanded ? 180 : 0,
+      { duration: motion.base }
+    );
+  }, [collectionsChevronRotation, motion.base, collectionsExpanded]);
+
+  const collectionsChevronAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${collectionsChevronRotation.value}deg` }],
+  }));
+
   const handleSelectAllItems = () => {
     setSelectedCategory(null);
     navigation.navigate('index');
     navigation.closeDrawer();
   };
+
+  const handleSelectCollections = () => {
+    navigation.navigate('collections');
+    navigation.closeDrawer();
+  };
+
+  const handleOpenCollection = (collectionId: string) => {
+    navigation.closeDrawer();
+    router.push({ pathname: '/collection/[id]', params: { id: collectionId } });
+  };
+
+  const visibleDrawerCollections = useMemo(
+    () => collections.slice(0, DRAWER_COLLECTIONS_LIMIT),
+    [collections]
+  );
+  const hasMoreCollections = collections.length > DRAWER_COLLECTIONS_LIMIT;
 
   const handleSelectCategory = (categoryId: string) => {
     setSelectedCategory(categoryId);
@@ -487,6 +528,111 @@ export function DrawerContent(props: DrawerContentComponentProps) {
             ) : null}
           </View>
         )}
+
+        <View
+          style={[
+            styles.divider,
+            {
+              backgroundColor: colors.border,
+              marginVertical: spacing.sm,
+              marginHorizontal: spacing.lg,
+            },
+          ]}
+        />
+
+        <AppText
+          variant="micro"
+          color="textMuted"
+          style={{
+            paddingHorizontal: spacing.lg,
+            paddingBottom: spacing.xs,
+            textTransform: 'uppercase',
+          }}
+        >
+          Collections
+        </AppText>
+
+        <View style={{ gap: spacing.xs }}>
+          <DrawerNavRow
+            label="Collections"
+            icon={isCollectionsRoute ? 'layers' : 'layers-outline'}
+            selected={isCollectionsRoute}
+            count={collections.length}
+            onPress={handleSelectCollections}
+            rightSlot={
+              collections.length > 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    collectionsExpanded
+                      ? 'Collapse collections list'
+                      : 'Expand collections list'
+                  }
+                  accessibilityState={{ expanded: collectionsExpanded }}
+                  onPress={() => setCollectionsExpanded((prev) => !prev)}
+                  style={({ pressed }) => [
+                    styles.expandButton,
+                    {
+                      width: touchTarget.min,
+                      height: touchTarget.min,
+                      backgroundColor: pressed
+                        ? colors.surfaceSubtle
+                        : 'transparent',
+                    },
+                  ]}
+                >
+                  <Animated.View style={collectionsChevronAnimatedStyle}>
+                    <Ionicons
+                      name="chevron-down"
+                      size={18}
+                      color={
+                        isCollectionsRoute
+                          ? colors.accentText
+                          : colors.textSecondary
+                      }
+                      accessible={false}
+                    />
+                  </Animated.View>
+                </Pressable>
+              ) : null
+            }
+          />
+
+          {collectionsExpanded && collections.length > 0 ? (
+            <View
+              style={[
+                styles.subcategoryGroup,
+                {
+                  marginLeft: spacing.xl + 4,
+                  borderLeftWidth: borderWidth.hairline,
+                  borderLeftColor: colors.border,
+                  gap: spacing.xs,
+                },
+              ]}
+            >
+              {visibleDrawerCollections.map((collection) => (
+                <DrawerNavRow
+                  key={collection.id}
+                  label={collection.name}
+                  icon="folder-open-outline"
+                  selected={false}
+                  count={collection.itemCount}
+                  indented
+                  onPress={() => handleOpenCollection(collection.id)}
+                />
+              ))}
+              {hasMoreCollections ? (
+                <DrawerNavRow
+                  label="View all collections"
+                  icon="arrow-forward-outline"
+                  selected={false}
+                  indented
+                  onPress={handleSelectCollections}
+                />
+              ) : null}
+            </View>
+          ) : null}
+        </View>
 
         <View
           style={[

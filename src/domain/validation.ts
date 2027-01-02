@@ -32,7 +32,7 @@ export type NameValidationResult =
 
 function validateClassificationName(
   rawName: string,
-  entityLabel: 'Category' | 'Type'
+  entityLabel: 'Category' | 'Type' | 'Collection'
 ): NameValidationResult {
   const name = rawName.trim();
   if (name.length === 0) {
@@ -52,6 +52,10 @@ export function validateCategoryName(rawName: string): NameValidationResult {
 
 export function validateTypeName(rawName: string): NameValidationResult {
   return validateClassificationName(rawName, 'Type');
+}
+
+export function validateCollectionName(rawName: string): NameValidationResult {
+  return validateClassificationName(rawName, 'Collection');
 }
 
 export type NormalizedKeywordInput = {

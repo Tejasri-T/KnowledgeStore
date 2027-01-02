@@ -1,6 +1,8 @@
 import type { ItemQueryParams, ViewMode } from '@/domain/filters';
 import type {
   Category,
+  Collection,
+  CollectionItem,
   ItemType,
   ItemWithDetails,
   Keyword,
@@ -9,7 +11,10 @@ import type {
 import type { ItemInputDraft } from '@/domain/validation';
 import type { ThemePreference } from '@/store/preferences-store';
 
-export const EXPORT_SCHEMA_VERSION = 1 as const;
+/**
+ * Versioned JSON backup schema (export-only; JSON import/restore is deferred).
+ */
+export const EXPORT_SCHEMA_VERSION = 2 as const;
 
 export type RepositoryDependencies = {
   generateId?: () => string;
@@ -22,6 +27,39 @@ export type CategoryWithCount = Category & {
 
 export type TypeWithCount = ItemType & {
   itemCount: number;
+};
+
+export type CollectionWithCount = Collection & {
+  itemCount: number;
+};
+
+export type CollectionMembership = Collection & {
+  membershipId: string;
+  addedAt: string;
+};
+
+export type CreateCollectionInput = {
+  name: string;
+  description?: string | null;
+};
+
+export type UpdateCollectionInput = {
+  name: string;
+  description?: string | null;
+};
+
+export type DeleteCollectionResult = {
+  deletedId: string;
+  removedMembershipCount: number;
+};
+
+export type AddCollectionItemResult = {
+  added: boolean;
+  membershipId: string | null;
+};
+
+export type AddCollectionItemsResult = {
+  addedCount: number;
 };
 
 export type CreateCategoryInput = {
@@ -53,12 +91,18 @@ export type ExportItemRecord = {
   updatedAt: string;
 };
 
+/**
+ * Export-only JSON backup payload (schema v2 adds collections and collectionItems
+ * using the same camelCase field convention as categories, types, and items).
+ */
 export type ExportPayload = {
   schemaVersion: typeof EXPORT_SCHEMA_VERSION;
   exportedAt: string;
   categories: Category[];
   types: ItemType[];
   items: ExportItemRecord[];
+  collections: Collection[];
+  collectionItems: CollectionItem[];
   preferences: Record<string, string>;
 };
 
@@ -92,6 +136,29 @@ export interface ItemRepository {
   countAll(): Promise<number>;
 }
 
+export interface CollectionRepository {
+  list(): Promise<Collection[]>;
+  listWithCounts(): Promise<CollectionWithCount[]>;
+  getById(id: string): Promise<CollectionWithCount | null>;
+  create(input: CreateCollectionInput): Promise<Collection>;
+  update(id: string, input: UpdateCollectionInput): Promise<Collection>;
+  delete(id: string): Promise<DeleteCollectionResult>;
+  listForItem(itemId: string): Promise<CollectionMembership[]>;
+  countForItem(itemId: string): Promise<number>;
+  listItemIds(collectionId: string): Promise<string[]>;
+  listAllMemberships(): Promise<CollectionItem[]>;
+  addItem(collectionId: string, itemId: string): Promise<AddCollectionItemResult>;
+  addItems(
+    collectionId: string,
+    itemIds: readonly string[]
+  ): Promise<AddCollectionItemsResult>;
+  removeItem(collectionId: string, itemId: string): Promise<boolean>;
+  setItemCollections(
+    itemId: string,
+    collectionIds: readonly string[]
+  ): Promise<void>;
+}
+
 export interface PreferencesRepository {
   get(key: PreferenceKey | string): Promise<string | null>;
   set(key: PreferenceKey | string, value: string): Promise<void>;
@@ -110,6 +177,7 @@ export type Repositories = {
   categories: CategoryRepository;
   types: TypeRepository;
   items: ItemRepository;
+  collections: CollectionRepository;
   preferences: PreferencesRepository;
   exportData: ExportRepository;
 };

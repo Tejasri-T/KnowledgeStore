@@ -77,17 +77,30 @@ export type BackupCountSummary = {
   items: number;
   categories: number;
   types: number;
+  collections?: number;
 };
 
 /**
- * Formats item, category, and type counts into a concise backup summary string.
+ * Formats item, category, type, and optional collection counts into a concise backup summary string.
  */
 export function formatBackupSummary(counts: BackupCountSummary): string {
   const itemLabel = counts.items === 1 ? 'item' : 'items';
   const categoryLabel = counts.categories === 1 ? 'category' : 'categories';
   const typeLabel = counts.types === 1 ? 'type' : 'types';
 
-  return `${counts.items} ${itemLabel} · ${counts.categories} ${categoryLabel} · ${counts.types} ${typeLabel}`;
+  const parts = [
+    `${counts.items} ${itemLabel}`,
+    `${counts.categories} ${categoryLabel}`,
+    `${counts.types} ${typeLabel}`,
+  ];
+
+  if (typeof counts.collections === 'number') {
+    const collectionLabel =
+      counts.collections === 1 ? 'collection' : 'collections';
+    parts.push(`${counts.collections} ${collectionLabel}`);
+  }
+
+  return parts.join(' · ');
 }
 
 /**
@@ -97,11 +110,13 @@ export function summarizeBackupCounts(payload: {
   items: readonly unknown[];
   categories: readonly unknown[];
   types: readonly unknown[];
+  collections?: readonly unknown[];
 }): string {
   return formatBackupSummary({
     items: payload.items.length,
     categories: payload.categories.length,
     types: payload.types.length,
+    collections: payload.collections?.length,
   });
 }
 

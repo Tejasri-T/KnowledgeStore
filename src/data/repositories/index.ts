@@ -1,6 +1,7 @@
 import { getDatabaseExecutor } from '@/data/database/client';
 import type { DatabaseExecutor } from '@/data/database/executor';
 import { createCategoryRepository } from './category-repository';
+import { createCollectionRepository } from './collection-repository';
 import { createExportRepository } from './export-repository';
 import { createItemRepository } from './item-repository';
 import { createPreferencesRepository } from './preferences-repository';
@@ -14,11 +15,13 @@ export function createRepositories(
   const categories = createCategoryRepository(executor, deps);
   const types = createTypeRepository(executor, deps);
   const items = createItemRepository(executor, deps);
+  const collections = createCollectionRepository(executor, deps);
   const preferences = createPreferencesRepository(executor);
   const exportData = createExportRepository({
     categories,
     types,
     items,
+    collections,
     preferences,
     now: deps.now,
   });
@@ -27,6 +30,7 @@ export function createRepositories(
     categories,
     types,
     items,
+    collections,
     preferences,
     exportData,
   };
@@ -48,6 +52,7 @@ export function getRepositories(): Repositories {
 }
 
 export * from './category-repository';
+export * from './collection-repository';
 export * from './export-repository';
 export * from './item-repository';
 export * from './preferences-repository';
